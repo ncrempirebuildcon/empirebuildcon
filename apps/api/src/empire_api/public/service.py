@@ -257,6 +257,7 @@ def get_public_site(db: Session, *, locale: str | None = None) -> schemas.Public
             is_hi=is_hi,
         ),
         gstin=company_vals.get("gstin"),
+        cin=company_vals.get("cin"),
         address=company_vals.get("corporate_address") or company_vals.get("registered_address"),
         registered_address=company_vals.get("registered_address"),
         corporate_address=company_vals.get("corporate_address"),

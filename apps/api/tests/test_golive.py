@@ -141,6 +141,8 @@ def test_phone_and_whatsapp_are_optional(db: Session) -> None:
     """D-060: enquiries may come through the forms only; email and address stay required."""
     checks = by_name(golive.check_site(db))["contact details"]
     assert [c.status for c in checks if "Missing" in c.detail] == ["FAIL"]
+    # Rule 26: the CIN is required on the website too.
+    assert "CIN" in next(c.detail for c in checks if "Missing" in c.detail)
     hidden = [c for c in checks if "buttons stay hidden" in c.detail]
     assert [c.status for c in hidden] == ["WARN"]
     assert "phone" in hidden[0].detail and "WhatsApp" in hidden[0].detail

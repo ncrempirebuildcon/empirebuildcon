@@ -1155,3 +1155,12 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - Neon's console ticks "Automatically delete branch after" by default.
   - A Netlify project must be Public, or it answers 401.
   - The API doesn't log client IPs, so the client-IP check in §3 is the two-network lock-out test.
+
+## D-062 · The CIN in the footer, and golive-check requires it (22 Dec 2026)
+
+- **Context:** the footer text the client is approving (L6) includes the CIN, but the CMS had no field for it. Rule 26 of the Companies (Incorporation) Rules, 2014 asks a company's website to show its name, registered office address, CIN, telephone number, email, and a person to contact for queries or grievances.
+- **Decision:**
+  - CMS → Settings → Company has a **CIN** field. It is checked as the 21-character format (L or U, 5-digit industry code, state, year, ownership, 6-digit number).
+  - The footer shows "CIN: …" when it is set.
+  - `golive-check` FAILs in production without a CIN, as it does without an email or address.
+- **Open (owner and client):** rule 26 also lists a telephone number. D-060 made the phone optional, and `golive-check` still only WARNs without one. The client should give at least one company number for the footer before go-live. The grievance officer's name is the rule's contact person.

@@ -145,9 +145,14 @@ def check_site(db: Session) -> list[Check]:
     checks: list[Check] = []
     # Email and address are how visitors reach the company; phone and WhatsApp are optional
     # (the company may take enquiries through the forms only, D-060). Empty ones stay hidden.
+    # COMPLIANCE: the CIN is required on the website (Companies (Incorporation) Rules, rule 26).
     missing = [
         label
-        for label, value in (("email", company.emails), ("address", company.address))
+        for label, value in (
+            ("email", company.emails),
+            ("address", company.address),
+            ("CIN", company.cin),
+        )
         if not value
     ]
     optional = [
@@ -168,7 +173,9 @@ def check_site(db: Session) -> list[Check]:
     if found := _placeholders(company.model_dump_json()):
         checks.append(Check("FAIL", "contact details", "Placeholder text: " + ", ".join(found)))
     if not checks:
-        checks.append(Check("PASS", "contact details", "Phone, email, address and WhatsApp set."))
+        checks.append(
+            Check("PASS", "contact details", "CIN, phone, email, address and WhatsApp set.")
+        )
     if site.has_sample:
         checks.append(Check("FAIL", "sample data", "The website still shows sample data (D-015)."))
     else:

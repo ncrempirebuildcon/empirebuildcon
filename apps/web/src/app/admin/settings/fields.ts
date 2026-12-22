@@ -37,6 +37,15 @@ export const COMPANY_FIELDS: readonly FieldDef[] = [
   },
   {
     group: "company",
+    key: "cin",
+    label: "CIN",
+    kind: "id",
+    maxLength: 21,
+    placeholder: "[CIN]",
+    hint: "21 characters, from the certificate of incorporation (e.g. U41001UP2026PTC123456). Shown in the footer; the law asks for it on the website.",
+  },
+  {
+    group: "company",
     key: "tagline",
     label: "Tagline",
     kind: "text",

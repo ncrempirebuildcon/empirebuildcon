@@ -15,6 +15,7 @@ const sampleCompany: PublicSite["company"] = {
   corporate_address: "[Main Office Address Placeholder]",
   registered_address: null,
   gstin: null,
+  cin: null,
   phones: ["+91 98765 43210", "[Phone Placeholder]"],
   emails: ["info@empirebuildcon.com", "[Email Placeholder]"],
   whatsapp: "[WhatsApp Placeholder]",
@@ -170,6 +171,24 @@ describe("Footer Component (S8)", () => {
     expect(html).not.toContain("Follow Empire on youtube");
     // 44 px target on social icons (Note 5)
     expect(html).toContain("min-h-[44px] min-w-[44px]");
+  });
+
+  it("shows the CIN and GSTIN when set, and no CIN line without one (rule 26)", () => {
+    const withCin = renderToStaticMarkup(
+      React.createElement(Footer, {
+        site: {
+          ...dummySite,
+          company: { ...sampleCompany, cin: "U41001UP2026PTC123456", gstin: "09AAAAA0000A1Z0" },
+        },
+        isProduction: true,
+      }),
+    );
+    expect(withCin).toContain("CIN: U41001UP2026PTC123456");
+    expect(withCin).toContain("GSTIN: 09AAAAA0000A1Z0");
+    const without = renderToStaticMarkup(
+      React.createElement(Footer, { site: dummySite, isProduction: true }),
+    );
+    expect(without).not.toContain("CIN:");
   });
 
   it("renders 'Cookie settings' button only when trackingEnabled is true (Task 6.1)", () => {

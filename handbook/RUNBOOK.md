@@ -106,6 +106,7 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
    - Create the job with the same settings as `empire-migrate`, then run it once: `gcloud run jobs create empire-admin --image … --command empire-api --args create-superadmin,--email,<owner@…>,--name,<name> --region us-east5 --service-account empire-run@… --set-env-vars … --set-secrets …`, then `gcloud run jobs execute empire-admin --region us-east5 --wait`.
    - It prints a setup link in the job's log, valid 24 hours and single-use. Use it at once: choose a password and turn on two-factor. Once used, the link is dead, even though the log keeps it for 30 days.
 9. **Settings in the CMS:**
+   - Settings → Company: legal name, **CIN** (from the certificate of incorporation, D-062), GSTIN, registered office address.
    - Settings → Lead routing → **Shared sales inbox** = `sales@empirebuildcon.com`. With it set, every new lead and site-visit request is emailed there (D-050).
    - Contact numbers, office address, social links.
    - Publish the approved consent text and legal pages (L6).

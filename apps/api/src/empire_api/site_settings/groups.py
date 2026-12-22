@@ -58,6 +58,10 @@ class CompanySettings(GroupModel):
     gstin: Annotated[f.Gstin | None, BlankIsNone] = Field(
         default=None, description="15 characters; the last one is a check character"
     )
+    cin: Annotated[f.Cin | None, BlankIsNone] = Field(
+        default=None,
+        description="Corporate Identity Number: 21 characters, from the incorporation certificate",
+    )
     tagline: Plain120 = None
     registered_address: Plain300 = None
     corporate_address: Plain300 = Field(
