@@ -8,10 +8,10 @@ How to put the site on its hosts, keep it running and bring it back. Written in 
 | Piece | Host | Free plan | In this repo |
 |---|---|---|---|
 | Website (Next.js) | Netlify | Free | `apps/web/netlify.toml` |
-| API | Google Cloud Run service `empire-api` (region `asia-south1`, Mumbai) | Free tier; billing account required | `apps/api/Dockerfile` |
+| API | Google Cloud Run service `empire-api` (region `us-east5`, Columbus, D-061) | Free tier; billing account required | `apps/api/Dockerfile` |
 | Migrations, owner account | Cloud Run jobs `empire-migrate`, `empire-admin` (same image) | Free tier | `alembic upgrade head`, `empire-api create-superadmin` |
 | Background work (every 15 min) | Cloud Scheduler job `empire-drain` → `POST /api/v1/internal/outbox/drain` | 3 jobs free | D-010 |
-| Database | Neon (PostgreSQL 18), region AWS `ap-south-1` | Free | — |
+| Database | Neon (PostgreSQL 18), region AWS `us-east-2`, Ohio (D-061) | Free | — |
 | Photos, videos, files | Cloudinary | Free | — |
 | Email | Resend (domain verified) | Free | — |
 | DNS, redirects | Cloudflare | Free | — |
@@ -20,6 +20,8 @@ How to put the site on its hosts, keep it running and bring it back. Written in 
 | Backups | GitHub Actions, daily, encrypted | — | `.github/workflows/backup.yml` |
 
 Staging and production are separate: separate Netlify sites, Cloud Run services, Neon branches or projects, secrets, and Cloudinary folders.
+
+**Region (D-061):** everything runs in US East, next to the website's server functions. Netlify's free plan runs those in US East (Ohio), and Neon has no India region. The Google Cloud project is `empirebuildcon` (no organisation); Cloud Scheduler uses `us-east4`, because `us-east5` has none.
 
 ## 1. Secrets and settings
 
@@ -50,7 +52,7 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
 | `SITE_URL` | as above | no |
 | `API_ORIGIN` | the Cloud Run service URL (`https://empire-api-….a.run.app`) | no |
 | `EDGE_PROXY_KEY`, `REVALIDATE_SECRET` | the **same** values as the API | yes |
-| `CLIENT_IP_SOURCE_HEADER` | `x-nf-client-connection-ip` (check in §3) | no |
+| `CLIENT_IP_SOURCE_HEADER` | `x-nf-client-connection-ip`. With this value the website takes the IP from Netlify's per-request context, because at Netlify's edge that header is moved there (D-061). Set another header only if a proxy sits in front of Netlify (§4.4). | no |
 | `CSP_ENFORCE` | staging: unset for the first week (report only), then `true`. Production: unset (enforced by default) | no |
 | `ALLOW_INDEXING` | unset until go-live; `true` on production at go-live only | no |
 | `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN` | Sentry web project | no |
@@ -59,38 +61,49 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
 ## 2. First set-up (staging, then production)
 
 1. **Neon:**
-   - Create the project in AWS `ap-south-1`, PostgreSQL 18.
-   - Create a `staging` branch; production uses `main` (or a separate project).
-   - Copy each connection string ("pooled" off; add `sslmode=require`).
+   - The project `empirebuildcon` is in AWS `us-east-2` (Ohio), PostgreSQL 18. Production uses its `production` branch; staging has a `staging` branch.
+   - When creating a branch in the Console, **untick "Automatically delete branch after"**; Neon ticks it by default.
+   - Copy each connection string with pooling **off** (no `-pooler` in the host). It already ends in `sslmode=require`. The API needs the `postgresql+psycopg://` prefix; the secret command below adds it.
+   - Reset a role's password if its connection string is ever shown anywhere. Resets apply to one branch only, and a new branch starts with its parent's password.
 2. **Google Cloud** (after the billing approval, owner item o-36):
    - Create the project, link billing and set the ₹200 budget alert.
    - Enable Cloud Run, Cloud Build, Artifact Registry, Secret Manager and Cloud Scheduler.
-   - Create the image repository: `gcloud artifacts repositories create empire --repository-format=docker --location=asia-south1`. Add a cleanup policy that keeps the last 5 images, because the free 0.5 GB fills with one image per release.
+   - Create the image repository: `gcloud artifacts repositories create empire --repository-format=docker --location=us-east5`. Add a cleanup policy that keeps the last 5 images (a `Keep` policy with `mostRecentVersions.keepCount: 5` plus a `Delete` policy with `tagState: any`, applied with `--no-dry-run`), because the free 0.5 GB fills with one image per release.
    - **Service accounts:**
      - Create a runtime account `empire-run` and give it `roles/secretmanager.secretAccessor` on these secrets only. Pass it as `--service-account empire-run@<project>.iam.gserviceaccount.com` to the service and to both jobs.
-     - Give the build's service account `roles/artifactregistry.writer` and `roles/logging.logWriter`. New projects don't always grant these by default, and then `builds submit` fails.
-   - Create one Secret Manager secret per "yes" row in §1.
+     - Create a build account `empire-build` with `roles/logging.logWriter` and `roles/storage.objectViewer` on the project and `roles/artifactregistry.writer` on the `empire` repository. Builds run as this account, not as the default Compute Engine account, which a project without an organisation makes an Editor of everything.
+   - Create one Secret Manager secret per "yes" row in §1, named `staging-…` or `production-…`. Generate the random ones in Cloud Shell and pipe them straight into `gcloud secrets create <name> --data-file=-`, and paste connection strings and keys at a hidden prompt (`read -rs`), so no value is shown or kept in shell history.
      - **Cost:** Secret Manager's free tier is 6 active secret versions. Staging plus production need about 14, so expect well under ₹100 a month. That stays inside the ₹200 alert; tell management, because the approval sheet says ₹0.
-3. **Build the image** (from the repository root, in Cloud Shell or with `gcloud` on the owner's computer):
-   `gcloud builds submit apps/api --tag asia-south1-docker.pkg.dev/<project>/empire/empire-api:<git-sha>`
+3. **Build the image** (in Cloud Shell, from the commit's source, for example GitHub's ZIP of `main`), with a small Cloud Build config so the build runs as `empire-build` and logs only to Cloud Logging:
+   ```yaml
+   steps:
+   - name: gcr.io/cloud-builders/docker
+     args: ['build', '-t', 'us-east5-docker.pkg.dev/empirebuildcon/empire/empire-api:<git-sha>', '.']
+   images: ['us-east5-docker.pkg.dev/empirebuildcon/empire/empire-api:<git-sha>']
+   serviceAccount: 'projects/empirebuildcon/serviceAccounts/empire-build@empirebuildcon.iam.gserviceaccount.com'
+   options:
+     logging: CLOUD_LOGGING_ONLY
+   ```
+   `gcloud builds submit <source>/apps/api --config=<that file>`
 4. **Migrations job:**
    - **The jobs need the full production settings and secrets, the same as the service.** A Cloud Run job sets `CLOUD_RUN_JOB`, so the code refuses to start without `APP_ENV` and every required setting (D-052): `EDGE_PROXY_KEY`, `CLOUDINARY_URL`, `EMAIL_API_KEY`, `EMAIL_FROM`, `WEB_REVALIDATE_URL` and all the secrets.
-   - `gcloud run jobs create empire-migrate --image … --command alembic --args upgrade,head --region asia-south1 --service-account empire-run@… --set-env-vars … --set-secrets …`, then `gcloud run jobs execute empire-migrate --region asia-south1 --wait`.
+   - `gcloud run jobs create empire-migrate --image … --command alembic --args upgrade,head --region us-east5 --service-account empire-run@… --set-env-vars … --set-secrets …`, then `gcloud run jobs execute empire-migrate --region us-east5 --wait`.
 5. **The API service:**
-   - `gcloud run deploy empire-api --image … --region asia-south1 --service-account empire-run@… --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi --set-env-vars … --set-secrets …`.
+   - `gcloud run deploy empire-api --image … --region us-east5 --service-account empire-run@… --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi --set-env-vars … --set-secrets …`.
    - Check `GET <service-url>/api/health/live` gives `{"status":"ok"}`, and `/api/health` gives 200 (database reachable).
    - Without the edge key, every other `/api/*` call must give 403. That is the edge guard (D-027).
 6. **Background job** (Cloud Scheduler):
-   - Schedule `empire-drain` every 15 minutes (`*/15 * * * *`, time zone Asia/Kolkata).
+   - Schedule `empire-drain` every 15 minutes (`*/15 * * * *`, time zone Asia/Kolkata), location `us-east4`. Create it with `--format=none`, so the header isn't printed.
    - Method POST to `<service-url>/api/v1/internal/outbox/drain`, with the header `X-Internal-Key: <INTERNAL_API_KEY>`.
    - Retries: 0. The next run retries anything left.
    - The header is stored in plain text in the Scheduler job, and anyone with access to the project can read it. That's fine while only the owner has access. If access widens, rotate `INTERNAL_API_KEY` in the secret and the job together.
 7. **Netlify:**
    - Create a site from the GitHub repo, with base directory empty and package directory `apps/web`.
    - Add the §1 variables with **All scopes**, then deploy. `API_ORIGIN` and `NEXT_PUBLIC_SENTRY_DSN` are read when the site is built, so after changing either, redeploy.
-   - Staging domain: `staging.empirebuildcon.com`, a CNAME in Cloudflare set to DNS only. Keep it behind Netlify's password protection, or leave it unannounced; it is `noindex` either way.
+   - Staging domain: `staging.empirebuildcon.com`, a CNAME in Cloudflare set to DNS only. Leave it unannounced; `robots.txt` disallows everything outside production.
+   - **Project visibility must be Public** (Project configuration → General → Visitor access), on staging too. A Private or password-protected site answers 401, and then the API's revalidate calls can't reach it either. Check the team default under Team settings → Access & security → Visitor access as well.
 8. **The owner's account:**
-   - Create the job with the same settings as `empire-migrate`, then run it once: `gcloud run jobs create empire-admin --image … --command empire-api --args create-superadmin,--email,<owner@…>,--name,<name> --region asia-south1 --service-account empire-run@… --set-env-vars … --set-secrets …`, then `gcloud run jobs execute empire-admin --region asia-south1 --wait`.
+   - Create the job with the same settings as `empire-migrate`, then run it once: `gcloud run jobs create empire-admin --image … --command empire-api --args create-superadmin,--email,<owner@…>,--name,<name> --region us-east5 --service-account empire-run@… --set-env-vars … --set-secrets …`, then `gcloud run jobs execute empire-admin --region us-east5 --wait`.
    - It prints a setup link in the job's log, valid 24 hours and single-use. Use it at once: choose a password and turn on two-factor. Once used, the link is dead, even though the log keeps it for 30 days.
 9. **Settings in the CMS:**
    - Settings → Lead routing → **Shared sales inbox** = `sales@empirebuildcon.com`. With it set, every new lead and site-visit request is emailed there (D-050).
@@ -123,7 +136,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
   For production, add `--production` (crawling allowed, HSTS) and one `--alias` per redirecting address (`.in`, `.co.in`, `www`).
 
 
-- [ ] **Client IP** (repeat after any change to Cloudflare's proxy, §4.4): sign in with a wrong password from two different networks (mobile data and Wi-Fi). Each network has its own limit; one network's lock-out must not block the other. In the API log, a request line's `client` must be the visitor's IP, not Netlify's. If `/api/*` answers 503 "Please try again in a minute", the client-IP header is wrong (D-052): fix `CLIENT_IP_SOURCE_HEADER`.
+- [ ] **Client IP** (repeat after any change to Cloudflare's proxy, §4.4): sign in with a wrong password from two different networks (mobile data and Wi-Fi). Each network has its own limit; one network's lock-out must not block the other. The API doesn't write client IPs to its request log, so this lock-out test is the check. If `/api/*` answers 503 "Please try again in a minute", the website found no client IP (D-052, D-061): look for `[edge] no client IP` in the Netlify edge function log and check `CLIENT_IP_SOURCE_HEADER`.
 - [ ] **CSP:** a week of report-only on staging. Read `/_internal/csp-report` lines in the Netlify function log. Then set `CSP_ENFORCE=true` and test every page.
 - [ ] **Media:** a real upload, confirm, delete and video poster on Cloudinary. Check whether a phone video's GPS metadata survives delivery. Also upload a photo of about **9.5 MB** through the CMS. Photos pass through the website's `/api` proxy, and Netlify functions have a request limit of about 6 MB. If it fails, send photos straight to Cloudinary as videos already are, or lower the photo cap.
 - [ ] **Maps:** a real `maps.app.goo.gl` link resolves.

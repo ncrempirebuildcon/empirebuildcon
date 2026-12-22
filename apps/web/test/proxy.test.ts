@@ -20,6 +20,7 @@ function req(path: string, headers: Record<string, string> = {}): NextRequest {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("internal API routes", () => {
@@ -61,6 +62,18 @@ describe("the visitor's IP on /api calls", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-request-x-empire-client-ip")).toBe("203.0.113.9");
+  });
+
+  it("comes from Netlify's context on Netlify's edge, where the header is removed (D-061)", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    vi.stubEnv("EDGE_PROXY_KEY", "k".repeat(40));
+    vi.stubGlobal("Netlify", { context: { ip: "198.51.100.7" } });
+    const res = await proxy(
+      req("/api/v1/public/site", { "x-empire-client-ip": "203.0.113.66" }),
+      event,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-request-x-empire-client-ip")).toBe("198.51.100.7");
   });
 
   it("isn't needed in tests, where no hosting platform adds it", async () => {

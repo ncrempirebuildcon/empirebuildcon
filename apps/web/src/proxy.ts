@@ -7,8 +7,9 @@
  *   2. Any X-Empire-* header the visitor sent is removed, so nobody can pretend to be us.
  *   3. With EDGE_PROXY_KEY set (staging, production) we add (ONLY for /api/* requests):
  *        X-Empire-Edge-Key  — the shared secret the API checks (apps/api middleware/edge_guard.py)
- *        X-Empire-Client-IP — the visitor's address as seen by the hosting platform, read from
- *                             the header named in CLIENT_IP_SOURCE_HEADER.
+ *        X-Empire-Client-IP — the visitor's address as seen by the hosting platform: on Netlify
+ *                             its context IP, otherwise the header named in
+ *                             CLIENT_IP_SOURCE_HEADER (lib/edge.ts, D-061).
  *      Locally (no key) nothing is added and the API uses the socket address.
  *   4. For page requests: a redirect made in the CMS answers first (301/308, counted; task 5.6,
  *      lib/public/redirects.ts). Otherwise a per-request cryptographically random nonce is made
@@ -21,8 +22,9 @@
  *   - The API trusts X-Empire-Client-IP only because this file is the only thing that can set it.
  *     Never read the IP from the visitor's X-Forwarded-For here, and never expose EDGE_PROXY_KEY.
  *   - CSP protects against XSS and data exfiltration (SECURITY.md §4).
- *   TODO(phase-9): confirm on Netlify staging which header carries the client IP for the proxy
- *   (x-nf-client-connection-ip by default) and record it in handbook/RUNBOOK.md.
+ *   - Netlify staging showed (22 Dec 2026) that this file runs in an Edge Function, where Netlify
+ *     moves x-nf-client-connection-ip into Netlify.context.ip; lib/edge.ts reads it from there
+ *     (D-061, handbook/RUNBOOK.md §1).
  */
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { CLIENT_IP_HEADER, EDGE_KEY_HEADER, edgeHeaders } from "./lib/edge";
@@ -118,7 +120,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     const hosted = process.env.APP_ENV === "staging" || process.env.APP_ENV === "production";
     if (hosted && edge[EDGE_KEY_HEADER] && !edge[CLIENT_IP_HEADER]) {
       console.error(
-        `[edge] no client IP in ${process.env.CLIENT_IP_SOURCE_HEADER ?? "x-nf-client-connection-ip"}; refusing /api call`,
+        `[edge] no client IP from the host (Netlify context or ${process.env.CLIENT_IP_SOURCE_HEADER || "x-nf-client-connection-ip"}); refusing /api call`,
       );
       return NextResponse.json(
         {
