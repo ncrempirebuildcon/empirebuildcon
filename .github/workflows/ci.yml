@@ -101,7 +101,11 @@ jobs:
         # isn't on PyPI, and --strict would fail on it.
         run: |
           uv export --frozen --no-emit-project --all-groups -o "$RUNNER_TEMP/requirements.txt"
-          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --strict
+          # CVE-2026-137940 (Pillow ≤ 13.0.0, no fixed release yet, 22 Dec 2026): a crash in
+          # ImageMath's integer divide. The API never imports ImageMath (media/sniff.py,
+          # scrub.py use Image and ImageOps only), so it can't be reached. Remove the ignore
+          # when Pillow ships the fix (Dependabot will propose it). SECURITY.md §9.
+          uv run pip-audit -r "$RUNNER_TEMP/requirements.txt" --disable-pip --strict --ignore-vuln CVE-2026-137940
 
   web:
     runs-on: ubuntu-latest

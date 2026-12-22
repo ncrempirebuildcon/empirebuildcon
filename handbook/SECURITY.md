@@ -144,6 +144,10 @@ India's Digital Personal Data Protection Act applies to lead data. The design su
 
 - Lockfiles committed (`pnpm-lock.yaml`, `uv.lock`). Renovate or Dependabot opens update PRs weekly; security updates immediately.
 - CI: `pip-audit` and `pnpm audit --prod` fail on high/critical issues; `ruff`, `mypy`, ESLint and TypeScript strict mode.
+- **Audit exceptions (22 Dec 2026), each with its reason, removed once the fix ships:**
+  - `pip-audit` ignores CVE-2026-137940 (Pillow ≤ 13.0.0, ImageMath integer divide; no fixed release yet). The API never uses ImageMath.
+  - `pnpm-workspace.yaml` overrides force patched Vite (8.3.8, GHSA-p4f5-76q4-ffq7) and minimatch (11.0.21, GHSA-cf2h-pxjq-68xw), which `@sentry/nextjs` and vitest pull in.
+  - `filelock` was raised to 4.7.0 (CVE-2026-1443xx series; only pip-audit's own cache uses it).
 - Branch protection on `main` once GitHub is set up: CI must pass before merge.
 
 ## 10. Backups and recovery

@@ -8,3 +8,14 @@ packages:
 # SECURITY: review before adding an entry; build scripts run arbitrary code on every machine.
 allowBuilds:
   unrs-resolver: true # picks the prebuilt native resolver used by eslint-import-resolver-typescript
+
+# Patched versions forced for audit findings in transitive dependencies (CI `pnpm audit`).
+# Remove an entry once the dependency that pulls it in ships the fix itself.
+minimumReleaseAgeExclude:
+  - minimatch@11.0.21
+
+overrides:
+  # GHSA-p4f5-76q4-ffq7 (critical, Vite dev server): via @sentry/nextjs > @sentry/cloudflare, and vitest.
+  vite@>=8.3.0 <8.3.7: 8.3.8
+  # GHSA-cf2h-pxjq-68xw (high, minimatch 11.0.0–11.0.6): via @sentry/nextjs's bundler plugins.
+  minimatch@>=11.0.0 <11.0.7: 11.0.21
