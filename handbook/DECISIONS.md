@@ -987,7 +987,7 @@ Building part 1 against the design contract (D-020) needed some choices the cont
 
 ## D-053 · How the site is deployed (6 Nov 2026, task L3)
 
-- **Decision:** the API ships as one container image (`apps/api/Dockerfile`), used three ways on Google Cloud Run in `asia-south1`, Mumbai, near the visitors and Neon's `ap-south-1`:
+- **Decision:** the API ships as one container image (`apps/api/Dockerfile`), used three ways on Google Cloud Run in `asia-south1`, Mumbai, near the visitors and Neon's `ap-south-1` (**region superseded by D-061:** US East):
   - the service `empire-api`;
   - a migrations job (`alembic upgrade head`) that runs before each deploy;
   - a one-off admin job (`empire-api create-superadmin`).
@@ -1127,3 +1127,31 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - Phone and WhatsApp are optional. When they are empty, the Call and WhatsApp buttons stay hidden and visitors use the forms.
   - `golive-check` reports "no live project" and "no phone or WhatsApp" as WARN, not FAIL. A live project without its RERA number, QR or up-rera.in link still FAILs. Email and address are still required.
 - **Not changed:** the publish rule for projects (D-002) and everything it checks.
+
+## D-061 · Staging set-up: US East, a build account of our own, and the client IP from Netlify's context (22 Dec 2026)
+
+- **Context:** setting up staging (RUNBOOK §2) showed three things the plan had wrong:
+  - Neon has no India region. In Asia it offers only Singapore and Sydney, so the plan's `ap-south-1` doesn't exist.
+  - On Netlify's free plan the website's server functions run in US East (Ohio). Changing their region needs Pro.
+  - At Netlify's edge, where `proxy.ts` runs, Netlify moves `x-nf-client-connection-ip` into `Netlify.context.ip` and removes the header. The proxy read only the header, found none, and refused every `/api` call with 503 (D-052).
+- **Decision (owner, 19 Dec 2026, region; 22 Dec, the fix):**
+  - **Everything in US East.** Neon stays in its existing project `empirebuildcon`, AWS `us-east-2` (Ohio), PostgreSQL 18, with a `staging` branch beside `production`. Cloud Run, its jobs and Artifact Registry run in `us-east5` (Columbus), and Cloud Scheduler in `us-east4`, because `us-east5` has no Scheduler. The Google Cloud project is `empirebuildcon`, outside any organisation.
+  - **Builds run as `empire-build`,** an account with only log-writing, source-reading and repository-writing rights. The build uses a small Cloud Build config with `logging: CLOUD_LOGGING_ONLY`, so it doesn't fall back to the default Compute Engine account, which is an Editor of the whole project.
+  - **The client IP comes from Netlify's context.** When `CLIENT_IP_SOURCE_HEADER` is Netlify's own header (the default), `lib/edge.ts` reads `Netlify.context.ip` first and the header second, as Netlify Functions still pass it. Any other header is read on its own, for a proxy in front of Netlify (RUNBOOK §4.4). `X-Forwarded-For` is still never read.
+- **Why:**
+  - With the website's functions, the API and the database in the same region, a CMS page that makes several API calls, and an API call that makes several queries, doesn't cross an ocean for each one. Public pages are cached at Netlify's CDN, so visitors in India don't wait on this.
+  - Both IP sources come from Netlify, not the visitor. Netlify sets the header itself and overwrites a visitor's copy.
+- **Data location:** enquiries and content are stored in the USA. The privacy policy already says some providers may store data outside India.
+- **Checked:** new tests in `apps/web/test/edge.test.ts` and `proxy.test.ts` cover the cases:
+  - the context IP is preferred over a forged header;
+  - the header is used without a context;
+  - a context whose getter throws is skipped;
+  - a non-Netlify header is read on its own;
+  - `X-Forwarded-For` is ignored;
+  - with no IP at all, the call is still refused with 503.
+
+  The live check is on staging: `https://staging.empirebuildcon.com/api/health/live` must answer `{"status":"ok"}` through the website.
+- **Also corrected in the RUNBOOK:**
+  - Neon's console ticks "Automatically delete branch after" by default.
+  - A Netlify project must be Public, or it answers 401.
+  - The API doesn't log client IPs, so the client-IP check in §3 is the two-network lock-out test.
