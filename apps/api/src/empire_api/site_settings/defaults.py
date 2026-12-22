@@ -25,6 +25,7 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
         "legal_name": "[Company legal name]",
         "brand_name": "[Brand name]",
         "gstin": None,
+        "cin": None,
         "tagline": None,
         "registered_address": "[Registered office address, city, PIN]",
         "corporate_address": "[Corporate office address, city, PIN]",

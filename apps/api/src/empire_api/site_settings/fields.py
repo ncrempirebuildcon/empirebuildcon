@@ -65,6 +65,35 @@ Gstin = Annotated[
 ]
 
 
+# --- CIN (Corporate Identity Number) ---------------------------------------------------------
+# COMPLIANCE: Companies (Incorporation) Rules 2014, rule 26: a company's website shows its name,
+# registered office address, CIN, phone, email and a contact person. 21 characters: listed or
+# unlisted (L/U), 5-digit industry code, state (UP), year of incorporation, ownership (PTC for a
+# private company) and a 6-digit registration number.
+
+CIN_PATTERN: Final = r"^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$"
+CIN_EXAMPLE: Final = "U41001UP2026PTC123456"
+
+
+def _cin(value: str) -> str:
+    cleaned = re.sub(r"\s+", "", value).upper()
+    if not re.fullmatch(CIN_PATTERN, cleaned):
+        raise PydanticCustomError(
+            "cin",
+            "Enter the 21-character CIN from the certificate of incorporation, "
+            f"like {CIN_EXAMPLE}.",
+        )
+    return cleaned
+
+
+Cin = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=30),
+    AfterValidator(_cin),
+    SchemaExtra({"pattern": CIN_PATTERN}),
+]
+
+
 # --- Phones ----------------------------------------------------------------------------------
 
 

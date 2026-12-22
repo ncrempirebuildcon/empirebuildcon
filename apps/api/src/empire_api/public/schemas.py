@@ -66,6 +66,7 @@ class PublicCompany(OutModel):
     legal_name: str | None = None
     tagline: str | None = None
     gstin: str | None = None
+    cin: str | None = None
     address: str | None = None
     registered_address: str | None = None
     corporate_address: str | None = None

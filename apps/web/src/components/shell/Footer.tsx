@@ -9,6 +9,7 @@
  *   - WhatsApp falls back to phone number if whatsapp field is placeholder/missing (S8).
  *   - Placeholders hidden in production.
  *   - Legal links (Privacy, Terms, Disclaimer) and copyright year.
+ *   - COMPLIANCE: legal name, CIN and registered office (Companies (Incorporation) Rules, rule 26).
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -84,6 +85,7 @@ export function Footer({
               <p className="text-xs text-sand-400 leading-relaxed">{company.tagline}</p>
             )}
             {legalName && <p className="text-[11px] text-sand-400/80">{legalName}</p>}
+            {company?.cin && <p className="text-[11px] text-sand-400/80">CIN: {company.cin}</p>}
             {company?.gstin && (
               <p className="text-[11px] text-sand-400/80">GSTIN: {company.gstin}</p>
             )}

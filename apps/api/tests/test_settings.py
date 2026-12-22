@@ -170,6 +170,16 @@ def test_gstin_format_and_check_character(owner: SignedIn) -> None:
     assert cleared.status_code == 200 and cleared.json()["gstin"] is None
 
 
+def test_cin_format(owner: SignedIn) -> None:
+    """Rule 26 (Companies (Incorporation) Rules): the website shows the CIN (D-061 follow-up)."""
+    ok = patch(owner, "company", {"cin": " u41001up2026ptc123456 "})
+    assert ok.status_code == 200 and ok.json()["cin"] == "U41001UP2026PTC123456"
+    for bad in ("U41001UW2026PTC25935", "ABC", "U41001UP2026PTC12345X"):
+        assert "21-character CIN" in field_errors(patch(owner, "company", {"cin": bad}))["cin"]
+    cleared = patch(owner, "company", {"cin": ""})
+    assert cleared.status_code == 200 and cleared.json()["cin"] is None
+
+
 def test_phones_follow_the_leads_rule(owner: SignedIn) -> None:
     ok = patch(
         owner, "contacts", {"sales_phone": "098765 43210", "whatsapp_number": "+91-98765-43211"}

@@ -2848,6 +2848,11 @@ export interface components {
              */
             brand_name: string | null;
             /**
+             * Cin
+             * @description Corporate Identity Number: 21 characters, from the incorporation certificate
+             */
+            cin: string | null;
+            /**
              * Corporate Address
              * @description Shown in the footer and on the Contact page
              */
@@ -6002,6 +6007,8 @@ export interface components {
         PublicCompany: {
             /** Address */
             address: string | null;
+            /** Cin */
+            cin: string | null;
             /** Corporate Address */
             corporate_address: string | null;
             /** Emails */

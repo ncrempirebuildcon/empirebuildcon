@@ -1220,6 +1220,20 @@
             "description": "The name visitors know",
             "title": "Brand Name"
           },
+          "cin": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "pattern": "^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Corporate Identity Number: 21 characters, from the incorporation certificate",
+            "title": "Cin"
+          },
           "corporate_address": {
             "anyOf": [
               {
@@ -1293,6 +1307,7 @@
           "legal_name",
           "brand_name",
           "gstin",
+          "cin",
           "tagline",
           "registered_address",
           "corporate_address"
@@ -10242,6 +10257,17 @@
             ],
             "title": "Address"
           },
+          "cin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cin"
+          },
           "corporate_address": {
             "anyOf": [
               {
@@ -10354,6 +10380,7 @@
           "legal_name",
           "tagline",
           "gstin",
+          "cin",
           "address",
           "registered_address",
           "corporate_address",
