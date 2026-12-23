@@ -194,6 +194,31 @@ def reset_link(name: str, link: str, expires_in_minutes: int, brand: Brand) -> R
     return _render(f"Reset your {APP_NAME} password", body, brand)
 
 
+# --- The sign-in code (D-063) ----------------------------------------------------------------
+
+
+def sign_in_code(
+    name: str, code: str, expires_in_minutes: int, when: datetime, brand: Brand
+) -> Rendered:
+    """The 6-digit code that finishes a sign-in. WHY the code is in the subject too: phones show
+    the subject in the notification, so the person can read it without opening the email."""
+    body = (
+        _Body(f"Hello {name},")
+        .para(f"Your {APP_NAME} sign-in code is:")
+        .para(code)
+        .para(
+            f"Enter it on the sign-in page. It works once, for {expires_in_minutes} minutes. "
+            "Nobody at Empire will ever ask you for this code."
+        )
+        .facts([("Requested", ist(when))])
+        .para(
+            "If you didn't just try to sign in, someone else knows your password: change it now "
+            "and tell the super-admin."
+        )
+    )
+    return _render(f"{code} is your {APP_NAME} sign-in code", body, brand)
+
+
 # --- Security notices ----------------------------------------------------------------------
 
 
@@ -222,39 +247,6 @@ def password_changed(name: str, how: str, when: datetime, brand: Brand) -> Rende
         .para(NOT_YOU)
     )
     return _render(f"Your {APP_NAME} password was {word}", body, brand)
-
-
-def two_factor_notice(
-    name: str, what: str, when: datetime, brand: Brand, *, remaining: int = 0
-) -> Rendered:
-    """`what`: enabled, disabled, reset or recovery_code_used."""
-    texts = {
-        "enabled": (
-            "Two-factor sign-in is now on",
-            "Two-factor sign-in was turned on for your account. From now on, signing in also "
-            "needs a code from your authenticator app. Keep your recovery codes somewhere safe.",
-        ),
-        "disabled": (
-            "Two-factor sign-in was turned off",
-            "Two-factor sign-in was turned off for your account. Signing in now needs only "
-            "your password.",
-        ),
-        "reset": (
-            "Your two-factor sign-in was reset",
-            "The super-admin reset two-factor sign-in for your account (for example after a "
-            "lost phone), and you were signed out everywhere. You may be asked to set it up "
-            "again when you next sign in.",
-        ),
-        "recovery_code_used": (
-            "A recovery code was used to sign in",
-            f"One of your recovery codes was used to sign in to your account. Each code works "
-            f"once; {remaining} {'is' if remaining == 1 else 'are'} left. You can make new ones "
-            "in My account.",
-        ),
-    }
-    subject, sentence = texts[what]
-    body = _Body(f"Hello {name},").para(sentence).facts([("When", ist(when))]).para(NOT_YOU)
-    return _render(subject, body, brand)
 
 
 def admin_change_notice(

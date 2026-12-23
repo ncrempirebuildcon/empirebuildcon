@@ -6,8 +6,8 @@ Admins never type a password for someone else: creating a user sends a one-time 
 the API never returns that link (it goes only to the person's inbox).
 
 Contract additions (Phase 4 part 5): `role` and `status` filters on the list,
-`POST /users/{id}/reset-2fa`, `GET /permissions` (the role table's rows), and on the audit log
-the `system`, `action_prefix` filters and IST dates.
+`GET /permissions` (the role table's rows), and on the audit log the `system`, `action_prefix`
+filters and IST dates. D-063 removed `POST /users/{id}/reset-2fa` with the authenticator app.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response
 from sqlalchemy import Select, func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from empire_api.db import get_db
 from empire_api.errors import ApiProblem, problem_responses
@@ -99,8 +99,7 @@ def list_users(
         stmt = _with_status(stmt, status)
     total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
     rows = db.scalars(
-        stmt.options(selectinload(UserRow.two_factor))
-        .order_by(UserRow.created_at.desc(), UserRow.id)
+        stmt.order_by(UserRow.created_at.desc(), UserRow.id)
         .offset(paging.offset)
         .limit(paging.per_page)
     ).all()
@@ -191,33 +190,6 @@ def revoke_user_sessions(
     user_id: UserId, actor: UsersManager, request: Request, db: Db
 ) -> Response:
     service.admin_revoke_sessions(db, _get_user(db, user_id), actor.user.id, request_meta(request))
-    return Response(status_code=204)
-
-
-@router.post(
-    "/users/{id}/reset-2fa",
-    status_code=204,
-    operation_id="reset_user_two_factor",
-    summary="Remove someone's two-factor (lost phone); signs them out everywhere",
-    **staff("users.manage", write=True),
-)
-def reset_user_two_factor(
-    user_id: UserId,
-    actor: UsersManager,
-    request: Request,
-    background: BackgroundTasks,
-    db: Db,
-) -> Response:
-    """Audited, and the person gets a security email. With the admin_2fa flag on, their next
-    sign-in asks them to set it up again. Not for your own account (409): My account turns it
-    off with your password and a code, which this route doesn't ask for."""
-    user = _get_user(db, user_id)
-    if user.id == actor.user.id:
-        # SECURITY (part 5 review L5): otherwise a stolen super-admin session could drop the
-        # second factor without the password and a code that My account demands.
-        raise ApiProblem(409, "Use My account to turn two-factor off for your own account.")
-    service.admin_reset_two_factor(db, user, actor.user.id, request_meta(request))
-    drain_soon(background)
     return Response(status_code=204)
 
 

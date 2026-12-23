@@ -1,32 +1,26 @@
-// Account journeys (Phase 4 part 5, SECURITY.md §1), in order, with one throwaway admin made in
-// the run ("E2E Invitee …"):
+// Account journeys (Phase 4 part 5, D-063, SECURITY.md §1), in order, with one throwaway admin
+// made in the run ("E2E Invitee …"):
 //   1. The super-admin invites them from Users & roles; the setup link arrives in the API's
 //      development mailbox; they choose a password on /admin/setup (the token leaves the address
-//      bar) and sign in (sign-in 1 of this file).
-//   2. On My account they turn two-factor on: the key shown is typed into a "phone" (the test
-//      computes RFC 6238 codes from it), a code confirms it, and the ten recovery codes are shown
-//      once, downloadable as text, gone after "I've saved them".
-//   3. They sign in again (sign-in 2): password, then the two-factor step, where a recovery code
-//      works. Later the same recovery code is refused (each works once), and an app code turns
-//      two-factor off.
-//   4. "Forgot password?" with an address that has no account and with theirs shows the same
+//      bar) and sign in: the password, then the 6-digit code emailed to them (sign-in 1 of this
+//      file). My account explains how signing in works.
+//   2. They sign in again (sign-in 2): a wrong code is refused and stays on the step; "Send a new
+//      code" waits a minute; the right code from the mailbox signs them in.
+//   3. "Forgot password?" with an address that has no account and with theirs shows the same
 //      message; the reset link from the mailbox sets a new password (no sign-in needed to prove
 //      it): their open session is signed out.
 // The super-admin's own session is reused (CMS_STATE). This file adds exactly 2 sign-ins and 2
 // reset requests (fresh addresses each run) to a run, and no public lead submissions.
-//
-// WHY the global `admin_2fa` flag isn't switched on here: the suite shares one database and runs
-// in parallel; with the flag on, every other admin sign-in in the run (login.spec.ts, the setup
-// project) would be sent to the forced set-up. The flag's own rule (the super-admin needs
-// two-factor first) is checked through the API instead, and the forced set-up at sign-in reuses
-// the same set-up component as My account (apps/web/src/components/admin/auth/TwoFactorSetup.tsx).
-import { readFileSync } from "node:fs";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { CMS_STATE, apiCall, runId, seriousA11yViolations } from "../lib/auth";
-import { latestMail, linkTo } from "../lib/mail";
-import { timeStep, totp } from "../lib/totp";
+import {
+  CMS_STATE,
+  enterEmailedCode,
+  runId,
+  seriousA11yViolations,
+  submitPassword,
+} from "../lib/auth";
+import { latestMail, linkTo, signInCode } from "../lib/mail";
 
-// WHY 2 minutes: each journey is long, and a code may have to wait for the next 30-second step.
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const run = runId();
@@ -38,22 +32,11 @@ const invitee = {
 };
 type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 // Shared between the steps of this file only, in memory; nothing is written to disk.
-const state: { key: string; codes: string[]; lastStep: number; session?: StorageState } = {
-  key: "",
-  codes: [],
-  lastStep: 0,
-};
+const state: { session?: StorageState } = {};
 
 async function expectClean(page: Page, label: string) {
   await expect(page).toHaveTitle(/\S/);
   expect(await seriousA11yViolations(page), label).toEqual([]);
-}
-
-/** A code from the "phone" for a 30-second step not used yet (the API refuses replays). */
-async function freshCode(page: Page): Promise<string> {
-  while (timeStep() <= state.lastStep) await page.waitForTimeout(1000);
-  state.lastStep = timeStep();
-  return totp(state.key);
 }
 
 test("an invited admin sets a password from the emailed link and signs in", async ({ browser }) => {
@@ -88,10 +71,10 @@ test("an invited admin sets a password from the emailed link and signs in", asyn
     person.getByRole("status").filter({ hasText: "Your password is set." }),
   ).toBeVisible();
 
-  // Sign-in 1.
-  await person.getByLabel("Email").fill(invitee.email);
-  await person.getByLabel("Password", { exact: true }).fill(invitee.password);
-  await person.getByRole("button", { name: "Sign in" }).click();
+  // Sign-in 1: the password, then the emailed code.
+  const before = await submitPassword(person, invitee.email, invitee.password);
+  await expectClean(person, "sign-in code step");
+  await enterEmailedCode(person, invitee.email, before);
   await expect(person).toHaveURL(/\/admin$/);
   await expect(person.getByText(`Signed in as ${invitee.name}`)).toBeVisible();
 
@@ -103,94 +86,38 @@ test("an invited admin sets a password from the emailed link and signs in", asyn
   await expect(reuse.getByText("This link has expired or was used already")).toBeVisible();
   await reuse.close();
 
-  // 2. Two-factor on, from My account.
+  // My account says how signing in works (no authenticator app since D-063).
   await person.getByRole("link", { name: "My account" }).click();
-  const panel = person.getByRole("region", { name: "Two-factor sign-in" });
-  await expect(panel.getByText("Status: Off")).toBeVisible();
-  await panel.getByRole("button", { name: "Turn on two-factor" }).click();
-  await panel.getByLabel("Current password", { exact: true }).fill(invitee.password);
-  await panel.getByRole("button", { name: "Continue" }).click();
-  await expect(
-    panel.getByRole("img", { name: /^QR code for your authenticator app\. If you can't scan it/ }),
-  ).toBeVisible();
-  state.key = (await panel.locator("code").first().textContent()) ?? "";
-  expect(state.key.replace(/\s/g, "")).toMatch(/^[A-Z2-7]{16,}$/);
-  const codeField = panel.getByLabel("6-digit code from the app");
-  await expect(codeField).toHaveAttribute("autocomplete", "one-time-code");
-  await expect(codeField).toHaveAttribute("inputmode", "numeric");
-  await expectClean(person, "two-factor set-up");
-  await codeField.fill(await freshCode(person));
-  await panel.getByRole("button", { name: "Turn on two-factor" }).click();
-
-  const codes = panel.getByRole("list", { name: "Recovery codes" });
-  await expect(codes.getByRole("listitem")).toHaveCount(10);
-  // Shown once: no Cancel now; the only way on is "I've saved them" (review L7). The status is
-  // already read again, so it can't offer "Turn on" a second time.
-  await expect(panel.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Turn on two-factor" })).toHaveCount(0);
-  state.codes = (await codes.locator("code").allTextContents()).map((c) => c.trim());
-  await expectClean(person, "recovery codes");
-  const downloading = person.waitForEvent("download");
-  await panel.getByRole("button", { name: "Download as text" }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe("empire-cms-recovery-codes.txt");
-  const text = readFileSync((await download.path()) ?? "", "utf8");
-  for (const code of state.codes) expect(text).toContain(code);
-  const done = panel.getByRole("button", { name: "Done" });
-  await expect(done).toHaveAttribute("aria-disabled", "true");
-  await panel.getByLabel("I've saved my recovery codes somewhere safe").check();
-  await done.click();
-  await expect(
-    panel.getByRole("status").filter({ hasText: "Two-factor sign-in is on." }),
-  ).toBeVisible();
-  // Shown once: the codes and the key are gone from the page.
-  await expect(codes).toHaveCount(0);
-  await expect(person.getByText(state.codes[0] ?? "-")).toHaveCount(0);
-  await expect(panel.getByText(/Status: On · 10 recovery codes left/)).toBeVisible();
+  const signingIn = person.getByRole("region", { name: "Signing in" });
+  await expect(signingIn.getByText(/a 6-digit code we email to/)).toBeVisible();
+  await expect(signingIn.getByText(/signed in for 24 hours/)).toBeVisible();
+  await expectClean(person, "my account");
   await context.close();
 });
 
-test("two-factor at sign-in takes a recovery code once, and an app code turns it off", async ({
-  browser,
-}) => {
+test("a wrong code stays on the step, and the emailed code signs in", async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
-  // Sign-in 2: the password is right, so the second step follows (no session yet).
+  // Sign-in 2: the password is right, so the code step follows (no session yet).
   await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(invitee.email);
-  await page.getByLabel("Password", { exact: true }).fill(invitee.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Two-factor check" })).toBeVisible();
-  await expect(page.getByLabel("6-digit code")).toHaveAttribute("autocomplete", "one-time-code");
+  const before = await submitPassword(page, invitee.email, invitee.password);
   expect((await context.cookies()).some((c) => c.name === "__Host-empire_session")).toBe(false);
-  await expectClean(page, "two-factor step");
-
-  const [first] = state.codes;
-  await page.getByRole("button", { name: "Use a recovery code" }).click();
-  await page.getByLabel("Recovery code").fill(first ?? "");
+  await expect(page.getByText(invitee.email)).toBeVisible();
+  const mail = await latestMail(page.request, invitee.email, {
+    template: "sign_in_code",
+    after: before,
+  });
+  const code = signInCode(mail);
+  await page.getByLabel("6-digit code").fill(code === "000000" ? "111111" : "000000");
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+  await expect(page.getByText("That code isn't right. Check the latest email")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+  const resend = page.getByRole("button", { name: /^Send a new code/ });
+  await expect(resend).toHaveAttribute("aria-disabled", "true");
+  await page.getByLabel("6-digit code").fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByText(`Signed in as ${invitee.name}`)).toBeVisible();
-
-  // The used recovery code is refused the second time; a fresh app code works.
-  await page.goto("/admin/account");
-  const panel = page.getByRole("region", { name: "Two-factor sign-in" });
-  await expect(panel.getByText(/9 recovery codes left/)).toBeVisible();
-  await panel.getByRole("button", { name: "Turn off two-factor" }).click();
-  const off = panel.getByRole("form", { name: "Turn off two-factor" });
-  await off.getByLabel("Current password", { exact: true }).fill(invitee.password);
-  await off.getByRole("button", { name: "Use a recovery code" }).click();
-  await off.getByLabel("Recovery code").fill(first ?? "");
-  await off.getByRole("button", { name: "Turn off two-factor" }).click();
-  await expect(off.getByRole("alert")).toBeVisible();
-  await off.getByLabel("Current password", { exact: true }).fill(invitee.password);
-  await off.getByRole("button", { name: "Use a code from the app instead" }).click();
-  await off.getByLabel("6-digit code from the app").fill(await freshCode(page));
-  await off.getByRole("button", { name: "Turn off two-factor" }).click();
-  await expect(
-    panel.getByRole("status").filter({ hasText: "Two-factor sign-in is off." }),
-  ).toBeVisible();
-  await expect(panel.getByText("Status: Off")).toBeVisible();
 
   // Kept for the reset journey: a password reset must sign this session out.
   state.session = await context.storageState();
@@ -225,26 +152,9 @@ test("forgot password: the same message for any address, and the link signs old 
   expect((await response).status()).toBe(204);
   await expect(page).toHaveURL(/\/admin\/login\?done=reset$/);
 
-  // The session from the two-factor journey was signed out by the reset.
+  // The session from the sign-in journey was signed out by the reset.
   const old = await browser.newContext({ storageState: state.session });
   const me = await old.request.get("/api/v1/auth/me");
   expect(me.status()).toBe(401);
   await old.close();
-});
-
-test("the super-admin can't switch admin_2fa on without their own two-factor", async ({
-  browser,
-}) => {
-  const admin = await browser.newContext({ storageState: CMS_STATE });
-  const page = await admin.newPage();
-  await page.goto("/admin/settings?tab=flags");
-  const flag = page.getByRole("switch", { name: /^Two-factor sign-in for admins/ });
-  await expect(flag).toHaveAttribute("aria-checked", "false");
-  await expect(flag).toHaveAttribute("aria-disabled", "true");
-  await expect(
-    page.getByText(/Turn on two-factor sign-in for your own account first/),
-  ).toBeVisible();
-  const refused = await apiCall(page, "PATCH", "/api/v1/admin/flags/admin_2fa", { enabled: true });
-  expect([403, 409]).toContain(refused.status());
-  await admin.close();
 });

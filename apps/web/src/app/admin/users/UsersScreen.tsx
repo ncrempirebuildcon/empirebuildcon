@@ -1,8 +1,8 @@
 "use client";
 /**
  * Users & roles (board NoirCmsUsers, super-admin only): "+ Invite user", the staff table with
- * status, two-factor and last sign-in, a panel beside the table to manage one account (role,
- * unlock, reset or setup link, sign out everywhere, reset two-factor, deactivate), and the role
+ * status and last sign-in, a panel beside the table to manage one account (role,
+ * unlock, reset or setup link, sign out everywhere, deactivate), and the role
  * matrix. Search, filters, the page and the open account live in the address
  * (`?q=&role=&status=&page=&user=<id>`).
  *
@@ -35,7 +35,7 @@ import { useAdminSession } from "../session-context";
 import { InviteForm } from "./InviteForm";
 import { RoleMatrix } from "./RoleMatrix";
 import { UserPanel } from "./UserPanel";
-import { statusNote, twoFactorText, type StaffUser } from "./userText";
+import { statusNote, type StaffUser } from "./userText";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PER_PAGE = 25;
@@ -293,9 +293,6 @@ function UsersTable({
               Status
             </th>
             <th scope="col" className="px-2.5 py-3">
-              Two-factor
-            </th>
-            <th scope="col" className="px-2.5 py-3">
               Last sign-in
             </th>
             <th scope="col" className="px-4.5 py-3 text-right">
@@ -341,7 +338,6 @@ function UsersTable({
                   <Chip variant={STATUS_CHIP[status]}>{ACCOUNT_STATUS[status]}</Chip>
                   {note ? <span className="mt-1 block text-xs text-muted">{note}</span> : null}
                 </td>
-                <td className="px-2.5 py-3 text-caption">{twoFactorText(user)}</td>
                 <td className="px-2.5 py-3 text-caption whitespace-nowrap">
                   {user.last_login_at ? formatDateTime(user.last_login_at) : "Never"}
                 </td>

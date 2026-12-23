@@ -1,8 +1,7 @@
-"""Staff accounts → `User` responses: status, two-factor and when an invite was sent.
+"""Staff accounts → `User` responses: status and when an invite was sent.
 
 Collaborators: users/routes_admin.py, users/directory.py.
-PERF: one extra query per page for the invite times, and the two-factor rows are loaded with the
-users (selectinload), so a list never makes one query per row.
+PERF: one extra query per page for the invite times, so a list never makes one query per row.
 """
 
 from __future__ import annotations

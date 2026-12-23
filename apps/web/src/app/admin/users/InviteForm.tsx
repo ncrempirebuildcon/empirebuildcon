@@ -104,8 +104,7 @@ export function InviteForm({
         </Button>
         <p className="min-w-0 flex-[1_1_260px] text-caption text-muted">
           They set their own password (12 characters or more) from a single-use email link. Admins
-          never type, see or share passwords. Two-factor sign-in is asked of admins once the{" "}
-          <code className="text-gold-300">admin_2fa</code> flag is on.
+          never type, see or share passwords. Every sign-in also needs a code emailed to them.
         </p>
       </div>
     </form>

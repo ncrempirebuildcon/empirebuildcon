@@ -104,7 +104,8 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
    - **Project visibility must be Public** (Project configuration → General → Visitor access), on staging too. A Private or password-protected site answers 401, and then the API's revalidate calls can't reach it either. Check the team default under Team settings → Access & security → Visitor access as well.
 8. **The owner's account:**
    - Create the job with the same settings as `empire-migrate`, then run it once: `gcloud run jobs create empire-admin --image … --command empire-api --args create-superadmin,--email,<owner@…>,--name,<name> --region us-east5 --service-account empire-run@… --set-env-vars … --set-secrets …`, then `gcloud run jobs execute empire-admin --region us-east5 --wait`.
-   - It prints a setup link in the job's log, valid 24 hours and single-use. Use it at once: choose a password and turn on two-factor. Once used, the link is dead, even though the log keeps it for 30 days.
+   - It prints a setup link in the job's log, valid 24 hours and single-use. Use it at once and choose a password. Once used, the link is dead, even though the log keeps it for 30 days.
+   - Every sign-in then needs a 6-digit code emailed to that address (D-063), so the email settings must work first. Turn on 2-Step Verification for that mailbox: it is the second factor.
 9. **Settings in the CMS:**
    - Settings → Company: legal name, **CIN** (from the certificate of incorporation, D-062), GSTIN, registered office address.
    - Settings → Lead routing → **Shared sales inbox** = `sales@empirebuildcon.com`. With it set, every new lead and site-visit request is emailed there (D-050).
@@ -120,7 +121,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
   - contact details;
   - no sample data shown;
   - no "[placeholder]" text on a live page;
-  - a super-admin with two-factor sign-in;
+  - an active super-admin, and the sign-in rules for this environment (emailed code, 24-hour sessions, one device at a time in production, D-063);
   - the lead-alert inbox;
   - the chat flag;
   - no stuck or failed background events.
@@ -162,7 +163,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
 10. Smoke test on production:
    - home and a project page with RERA, QR and up-rera.in;
    - an enquiry reaches `sales@`;
-   - CMS sign-in with two-factor;
+   - CMS sign-in with the emailed code; signing in on a second device signs the first one out with the "another device" message;
    - `robots.txt` and the sitemap.
 
 ## 5. Deploying a change
@@ -184,7 +185,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
   1. Download the artifact, then: `gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt empire-<date>.dump.gpg > empire.dump 3<<<"$BACKUP_PASSPHRASE"`
   2. Create an empty Neon branch, then: `pg_restore --no-owner --no-privileges -d "<branch connection string>" empire.dump`
   3. Point a staging API at it and check the CMS: projects, leads and settings are there.
-- **Keep `DATA_ENCRYPTION_KEY` with the backups' passphrase.** Staff two-factor secrets and recovery codes depend on it. A database restored without that key works, but every staff member must set two-factor up again. Lead data itself is not encrypted with it.
+- **Keep `DATA_ENCRYPTION_KEY` with the backups' passphrase.** The sent-mail log's keyed hashes depend on it. A database restored without that key works (open sign-ins and queued emails are lost; staff simply sign in again). Lead data itself is not encrypted with it.
 - **Restore drill, 6 Nov 2026 (L7a, local PostgreSQL 16, test data: 40 tables, 68 projects, 45 leads):**
   - the backup job's exact steps, run as a role with only `pg_read_all_data`: dump and encrypt took 3 s (190 KB);
   - decrypt and `pg_restore` into an empty database took 1 s, with no errors;

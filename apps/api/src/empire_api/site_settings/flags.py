@@ -1,8 +1,8 @@
 """Feature-flag service: defaults, lookup and switching (with audit + outbox).
 
 Implements: CODE_STYLE §6, D-004/D-005 (listings and flat inventory not built: locked),
-D-014 (`locale_hi`), SECURITY §1 and D-027 (`admin_2fa`: super-admin only, and only with their
-own two-factor on), ARCHITECTURE §8 (`captcha`), §18 (`chat_widget`).
+D-014 (`locale_hi`), ARCHITECTURE §8 (`captcha`), §18 (`chat_widget`). D-063 removed
+`admin_2fa`: every sign-in now asks for an emailed code.
 
 To add a flag: append it to DEFAULT_FLAGS, run `empire-api seed`, list it in ARCHITECTURE and
 DECISIONS, and remove it again once the feature has been on in production for a month.
@@ -60,13 +60,6 @@ DEFAULT_FLAGS: tuple[FlagDefault, ...] = (
         title="Hindi pages",
     ),
     FlagDefault(
-        "admin_2fa",
-        "Asks super-admin and admin accounts for an authenticator-app code at sign-in; anyone "
-        "without two-factor sets it up at their next sign-in (SECURITY.md §1). Only a "
-        "super-admin who has two-factor on can switch it on.",
-        title="Two-factor sign-in for admins",
-    ),
-    FlagDefault(
         "captcha",
         "A captcha on lead forms, only if spam gets past the hidden honeypot field and the "
         "rate limits.",
@@ -75,39 +68,28 @@ DEFAULT_FLAGS: tuple[FlagDefault, ...] = (
     ),
 )
 TITLES: dict[str, str] = {flag.key: flag.title for flag in DEFAULT_FLAGS}
-# SECURITY (D-027): admins hold flags.manage, but two-factor protects super-admins too, so only a
-# super-admin may switch it.
-SUPER_ADMIN_ONLY_FLAGS = frozenset({"admin_2fa"})
-OWN_TWO_FACTOR_FIRST = (
-    "Turn on two-factor sign-in for your own account first (My account), so switching this on "
-    "can't lock you out."
-)
+# SECURITY (D-027): flags that protect super-admins too go here, so only a super-admin may
+# switch them. Empty since D-063 removed `admin_2fa`; the rule stays for the next such flag.
+SUPER_ADMIN_ONLY_FLAGS: frozenset[str] = frozenset()
 SUPER_ADMIN_ONLY = "Only a super-admin can change this setting."
 NOT_BUILT = "This feature is not built yet, so it can't be switched on."
 
 
 def who_can_switch(key: str) -> str:
     if key in SUPER_ADMIN_ONLY_FLAGS:
-        return "Super-admins only (with their own two-factor on to switch it on)"
+        return "Super-admins only"
     return "Admins and super-admins (flags.manage)"
 
 
-def refusal(
-    row: FeatureFlag, enabled: bool, *, role: str, has_two_factor: bool
-) -> tuple[int, str] | None:
+def refusal(row: FeatureFlag, enabled: bool, *, role: str) -> tuple[int, str] | None:
     """Why this person can't switch this flag to `enabled`, as (status, message); None = allowed.
 
     The one place the rules live: the CMS's `can_switch` and the PATCH both ask it.
-    SECURITY: switching admin_2fa on is refused unless the super-admin making the change has
-    two-factor on themselves; otherwise their next sign-in would demand a set-up they may not be
-    able to finish, and with one super-admin nobody could unlock the CMS.
     """
     if row.key in SUPER_ADMIN_ONLY_FLAGS and role != "super_admin":
         return 403, SUPER_ADMIN_ONLY
     if row.is_locked and enabled:
         return 409, NOT_BUILT
-    if row.key == "admin_2fa" and enabled and not row.enabled and not has_two_factor:
-        return 409, OWN_TWO_FACTOR_FIRST
     return None
 
 
@@ -152,18 +134,17 @@ def set_flag(
     actor_id: uuid.UUID,
     ip: str | None,
     actor_role: str,
-    actor_has_two_factor: bool,
     on_switch: Callable[[FeatureFlag], dict[str, Any]] | None = None,
 ) -> FeatureFlag:
     """Switch a flag, audited and announced, in one commit.
 
     `on_switch` runs in the same transaction when the flag really changes, and returns extra
-    audit fields (site_settings/routes.py signs admins out when `admin_2fa` goes on).
+    audit fields.
     """
     row = db.get(FeatureFlag, key, with_for_update=True)
     if row is None:
         raise ApiProblem(404, f"There is no feature flag called '{key}'.")
-    refused = refusal(row, enabled, role=actor_role, has_two_factor=actor_has_two_factor)
+    refused = refusal(row, enabled, role=actor_role)
     if refused is not None:
         raise ApiProblem(refused[0], refused[1])
     if row.enabled == enabled:

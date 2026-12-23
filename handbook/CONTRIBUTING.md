@@ -111,7 +111,7 @@ Also check:
 
 These changes need the owner's approval on the PR, in addition to the normal review:
 
-- auth, sessions, two-factor, roles and the permission matrix;
+- auth, sessions, the emailed sign-in code, roles and the permission matrix;
 - lead capture, consent text or wording, data retention and erasure;
 - anything that shows or hides the UP-RERA number or QR code, prices or legal and disclaimer text;
 - database migrations that drop or rewrite data;

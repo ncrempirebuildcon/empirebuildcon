@@ -21,7 +21,7 @@ from empire_api.platform import outbox
 from empire_api.platform.models import OutboxEvent
 from empire_api.site_settings.models import FeatureFlag
 from empire_api.timeutil import utcnow
-from empire_api.users.models import UserTwoFactor
+from empire_api.users.models import User
 from projects_support import create_project, make_ready, ok, patch_project, publish
 
 
@@ -151,14 +151,18 @@ def test_phone_and_whatsapp_are_optional(db: Session) -> None:
 # ── People, features, background work ──────────────────────────────────────────────────────
 
 
-def test_super_admin_needs_two_factor(owner: SignedIn, db: Session) -> None:
-    assert statuses(golive.check_people(db), "super-admin") == ["FAIL"]
-    db.add(UserTwoFactor(user_id=owner.user.id, secret_encrypted="x", confirmed_at=utcnow()))
-    db.commit()
-    db.expire_all()
+def test_people_need_an_active_super_admin(owner: SignedIn, db: Session) -> None:
     checks = golive.check_people(db)
     assert statuses(checks, "super-admin") == ["PASS"]
+    # D-063: no authenticator-app check any more; every sign-in needs the emailed code.
+    assert statuses(checks, "sign-in") == ["PASS"]
+    assert "several devices" in by_name(checks)["sign-in"][0].detail  # APP_ENV=test
     assert statuses(checks, "lead alerts") == ["WARN"]  # no shared inbox set (D-050)
+    row = db.get(User, owner.user.id)
+    assert row is not None
+    row.is_active = False
+    db.commit()
+    assert statuses(golive.check_people(db), "super-admin") == ["FAIL"]
 
 
 def test_chat_on_without_a_provider_fails(db: Session) -> None:

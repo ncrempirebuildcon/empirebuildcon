@@ -104,7 +104,7 @@ These are the short versions. Details are in the linked pages.
 | Configuration | One home type in a project, such as "3 BHK, 980 sq ft". The site calls these "properties" ([D-004](DECISIONS.md)). |
 | DPDP Act | India's Digital Personal Data Protection Act. It drives the consent, withdrawal and erasure rules. |
 | Outbox | Events are written to a database table in the same transaction as the change, then delivered by the worker ([ARCHITECTURE.md](ARCHITECTURE.md) §9). |
-| Feature flag | A switch in Settings that turns a feature on or off without a deploy, for example `chat_widget`, `locale_hi`, `admin_2fa`. |
+| Feature flag | A switch in Settings that turns a feature on or off without a deploy, for example `chat_widget`, `locale_hi`, `captcha`. |
 | SAMPLE | Placeholder content for design and testing. It is never shown on the live site. |
 
 ## Who decides what

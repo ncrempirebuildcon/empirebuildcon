@@ -19,9 +19,12 @@ Who gets what:
     the old address when the email changed. SECURITY (L2 security review): with a stolen
     super-admin session, a new super-admin account or an email change would otherwise keep the
     attacker in quietly; the real owner now hears about it.
-  - `user.locked`, `user.password_changed`, `user.two_factor_enabled` / `_disabled` / `_reset`,
-    `user.recovery_code_used`: a short notice to that account ("if this wasn't you, contact the
-    super-admin"). Lock notices go at most once an hour per person (delivery.py
+  - `user.sign_in_code` (D-063): the 6-digit code, decrypted only here, to that account. Skipped
+    when the account is inactive, or the sign-in finished, ended or got a newer code meanwhile
+    (a retry or a slow run never emails a code that can't be used). An undecryptable code is a
+    permanent failure.
+  - `user.locked`, `user.password_changed`: a short notice to that account ("if this wasn't
+    you, contact the super-admin"). Lock notices go at most once an hour per person (delivery.py
     `recent_template_sent`): otherwise anyone could flood an inbox, or spend the plan's 100 a
     day, by locking an account from many networks.
   - `lead.created`, ONLY when `data.alert` is true (duplicates, manual and sample leads are
@@ -61,13 +64,14 @@ from empire_api.mail.events import (
     LEAD_EVENTS,
     PASSWORD_LINK_EVENTS,
     SECURITY_NOTICE_EVENTS,
+    SIGN_IN_CODE_EVENTS,
 )
 from empire_api.mail.transport import PermanentEmailError
 from empire_api.platform.models import OutboxEvent
 from empire_api.projects import queries as project_queries
 from empire_api.site_settings.groups import LeadRoutingSettings
 from empire_api.site_settings.service import read_typed
-from empire_api.users import directory
+from empire_api.users import directory, sign_in
 from empire_api.users import service as user_service
 from empire_api.users.models import User
 
@@ -118,14 +122,34 @@ def password_link(db: Session, event: OutboxEvent) -> None:
     _send(db, event, template, [(account.email, partial(make, account.name, link, minutes, brand))])
 
 
-# --- Security notices ----------------------------------------------------------------------
+# --- The sign-in code ------------------------------------------------------------------------
 
-_TWO_FACTOR: Final = {
-    "user.two_factor_enabled": "enabled",
-    "user.two_factor_disabled": "disabled",
-    "user.two_factor_reset": "reset",
-    "user.recovery_code_used": "recovery_code_used",
-}
+
+def sign_in_code(db: Session, event: OutboxEvent) -> None:
+    account = directory.active_account(db, _uuid(event.payload.get("user_id")))
+    challenge_id = _uuid(event.payload.get("challenge_id"))
+    if account is None or challenge_id is None:
+        return
+    try:
+        encrypted = str(event.payload["code_encrypted"])
+        code = get_settings().fernet().decrypt(encrypted.encode()).decode()
+    except KeyError, InvalidToken:
+        raise PermanentEmailError("The code in this event can't be read") from None
+    if not sign_in.code_is_current(db, challenge_id, code):
+        return
+    minutes = int(event.payload.get("expires_in_minutes") or 10)
+    render = partial(
+        templates.sign_in_code,
+        account.name,
+        code,
+        minutes,
+        event.occurred_at,
+        brand_lines.brand(db),
+    )
+    _send(db, event, "sign_in_code", [(account.email, render)])
+
+
+# --- Security notices ----------------------------------------------------------------------
 
 
 def security_notice(db: Session, event: OutboxEvent) -> None:
@@ -141,17 +165,10 @@ def security_notice(db: Session, event: OutboxEvent) -> None:
         until = datetime.fromisoformat(str(event.payload.get("locked_until") or when.isoformat()))
         template = "account_locked"
         render = partial(templates.account_locked, account.name, until, brand)
-    elif event.type == "user.password_changed":
+    else:
         how = str(event.payload.get("how") or "changed")
         template = "password_changed"
         render = partial(templates.password_changed, account.name, how, when, brand)
-    else:
-        what = _TWO_FACTOR[event.type]
-        remaining = int(event.payload.get("remaining") or 0)
-        template = f"two_factor_{what}"
-        render = partial(
-            templates.two_factor_notice, account.name, what, when, brand, remaining=remaining
-        )
     _send(db, event, template, [(account.email, render)])
 
 
@@ -288,6 +305,8 @@ _LEAD_HANDLERS: Final = {
 }
 for _type in PASSWORD_LINK_EVENTS:
     on(_type)(password_link)
+for _type in SIGN_IN_CODE_EVENTS:
+    on(_type)(sign_in_code)
 for _type in SECURITY_NOTICE_EVENTS:
     on(_type)(security_notice)
 for _type in LEAD_EVENTS:

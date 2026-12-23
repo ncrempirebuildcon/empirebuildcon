@@ -48,7 +48,7 @@ def test_change_password_keeps_this_session_and_ends_others(
         client.post(
             "/api/v1/auth/login", json={"email": user.email, "password": NEW_PASSWORD}
         ).status_code
-        == 200
+        == 202  # the new password is right; the emailed code comes next (D-063)
     )
 
 
@@ -131,7 +131,7 @@ def test_reset_sets_password_once_and_signs_out_everywhere(client: TestClient, d
         client.post(
             "/api/v1/auth/login", json={"email": user.email, "password": NEW_PASSWORD}
         ).status_code
-        == 200
+        == 202  # the new password is right; the emailed code comes next (D-063)
     )
 
 
@@ -169,7 +169,7 @@ def test_setup_link_lets_a_new_account_choose_a_password(client: TestClient, db:
         client.post(
             "/api/v1/auth/login", json={"email": user.email, "password": NEW_PASSWORD}
         ).status_code
-        == 200
+        == 202  # the new password is right; the emailed code comes next (D-063)
     )
 
 

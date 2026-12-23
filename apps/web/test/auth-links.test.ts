@@ -100,6 +100,8 @@ describe("the message after a link was used", () => {
   it("knows setup and reset, and ignores anything else", () => {
     expect(doneKind("setup")).toBe("setup");
     expect(doneKind("reset")).toBe("reset");
+    expect(doneKind("elsewhere")).toBe("elsewhere");
+    expect(DONE_MESSAGES.elsewhere).toMatch(/another device/);
     expect(doneKind("<b>hi</b>")).toBeNull();
     expect(doneKind(["setup"])).toBeNull();
     expect(doneKind(undefined)).toBeNull();

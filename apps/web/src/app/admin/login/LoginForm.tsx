@@ -1,24 +1,23 @@
 "use client";
 /**
- * Sign-in (board NoirCmsLogin), in up to two steps:
- *   1. Email + password → POST /api/v1/auth/login. 200: signed in, on to the CMS. 202: the
- *      password was right, but the account has a second step (no session yet; the API set a
- *      5-minute HttpOnly `__Host-empire_2fa` cookie):
- *        - `verify`: the 6-digit code or a recovery code → POST /auth/2fa/verify;
- *        - `setup`: the `admin_2fa` flag is on and this admin has no two-factor yet, so it is set
- *          up now → POST /auth/2fa/enrol, then /auth/2fa/enrol/confirm, which also signs in and
- *          returns the recovery codes, shown once before going on.
- *   2. "Back", or a timed-out step, returns to the password form. During the set-up, Back is
- *      offered only until two-factor is confirmed: from then on the session exists and the
- *      recovery codes, shown once, must be saved first (review L7).
+ * Sign-in (board NoirCmsLogin), in two steps (D-063):
+ *   1. Email + password → POST /api/v1/auth/login. 202: the password was right and a 6-digit
+ *      code is on its way to the account's email (no session yet; the API set a 10-minute
+ *      HttpOnly `__Host-empire_2fa` cookie).
+ *   2. The code → POST /api/v1/auth/code, which starts the session (24 hours), or "Send a new
+ *      code" → POST /api/v1/auth/code/resend. "Back", or a sign-in that is over, returns to the
+ *      password form.
+ *
+ * `?done=elsewhere` (lib/auth/links.ts) says the last session ended because the account signed
+ * in on another device (production allows one at a time).
  *
  * SECURITY (handbook/SECURITY.md §1):
  * - Wrong email and wrong password show the SAME message, so the form never reveals which
  *   accounts exist. Keep it that way.
  * - After 5 failures (passwords and codes together) the API locks the account for 15 minutes on
  *   that network and answers 429; we show its text.
- * - Nothing is stored in localStorage/sessionStorage; the session is an HttpOnly cookie. Codes,
- *   keys and recovery codes live only in component memory and are never logged.
+ * - Nothing is stored in localStorage/sessionStorage; the session is an HttpOnly cookie. The code
+ *   lives only in component memory and is never logged.
  */
 import Link from "next/link";
 import { useCallback, useState, type FormEvent } from "react";
@@ -26,20 +25,19 @@ import { useRouter } from "next/navigation";
 import { Alert, Button, PasswordField, TextField } from "@empire/ui";
 import { ProblemError, unwrap } from "@empire/api-client";
 import { api, type Schema } from "@/lib/api";
-import { DONE_MESSAGES, type DoneKind } from "@/lib/auth/links";
+import { DONE_MESSAGES, DONE_TONES, type DoneKind } from "@/lib/auth/links";
+import { codeOutcome, type CodeOutcome } from "@/lib/auth/signInCode";
 import { FORGOT_PATH } from "@/lib/routes";
 import { AuthCard } from "@/components/admin/auth/AuthCard";
-import { TwoFactorSetup } from "@/components/admin/auth/TwoFactorSetup";
-import { secondStepOutcome, type VerifyOutcome } from "@/lib/auth/twoFactor";
-import { TwoFactorCheck, type Proof } from "./TwoFactorCheck";
+import { CodeCheck } from "./CodeCheck";
 
 const WRONG_CREDENTIALS = "Email or password is incorrect.";
 const LOCKED = "Too many attempts. Try again in 15 minutes.";
 const UNREACHABLE = "We couldn't reach the server. Please try again.";
 const HOME = "/admin";
 
-type Challenge = Schema<"TwoFactorChallenge">;
-type Step = { name: "password" } | { name: "verify" | "setup"; email: string };
+type CodeSent = Schema<"SignInCodeSent">;
+type Step = { name: "password" } | { name: "code"; sent: CodeSent };
 
 export function LoginForm({ done }: { done: DoneKind | null }) {
   const router = useRouter();
@@ -52,62 +50,36 @@ export function LoginForm({ done }: { done: DoneKind | null }) {
   }, []);
 
   const verify = useCallback(
-    async (proof: Proof): Promise<VerifyOutcome> => {
+    async (code: string): Promise<CodeOutcome> => {
       try {
-        unwrap(await api.POST("/api/v1/auth/2fa/verify", { body: proof }));
+        unwrap(await api.POST("/api/v1/auth/code", { body: { code } }));
         router.replace(HOME);
         return { result: "ok" };
       } catch (err) {
-        return secondStepOutcome(err);
+        return codeOutcome(err);
       }
     },
     [router],
   );
 
-  const startEnrolment = useCallback(
-    async () => unwrap(await api.POST("/api/v1/auth/2fa/enrol")),
-    [],
-  );
-  const confirmEnrolment = useCallback(
-    async (code: string) => {
-      try {
-        const answer = unwrap(await api.POST("/api/v1/auth/2fa/enrol/confirm", { body: { code } }));
-        return answer.recovery_codes;
-      } catch (err) {
-        const outcome = secondStepOutcome(err);
-        if (outcome.result === "expired") back(outcome.message);
-        throw err;
-      }
-    },
-    [back],
-  );
+  const resend = useCallback(async () => {
+    try {
+      const sent = unwrap(await api.POST("/api/v1/auth/code/resend"));
+      return { result: "ok" as const, resendAfterSeconds: sent.resend_after_seconds };
+    } catch (err) {
+      return codeOutcome(err);
+    }
+  }, []);
 
-  if (step.name === "verify") {
+  if (step.name === "code") {
     return (
-      <AuthCard eyebrow="STEP 2 OF 2" title="Two-factor check">
-        <TwoFactorCheck email={step.email} verify={verify} onBack={back} />
-      </AuthCard>
-    );
-  }
-  if (step.name === "setup") {
-    return (
-      <AuthCard
-        eyebrow="STEP 2 OF 2"
-        title="Set up two-factor sign-in"
-        intro="Admin accounts need a code from an authenticator app as well as the password. It takes a minute, once."
-      >
-        <TwoFactorSetup
-          email={step.email}
-          start={startEnrolment}
-          confirm={confirmEnrolment}
-          onDone={() => router.replace(HOME)}
-          doneLabel="Continue to the CMS"
-          // Only until two-factor is on: then the session exists and the codes must be saved.
-          cancel={
-            <Button variant="secondary" onClick={() => back()} className="w-full">
-              Back
-            </Button>
-          }
+      <AuthCard eyebrow="STEP 2 OF 2" title="Check your email">
+        <CodeCheck
+          email={step.sent.email}
+          resendAfterSeconds={step.sent.resend_after_seconds}
+          verify={verify}
+          resend={resend}
+          onBack={back}
         />
       </AuthCard>
     );
@@ -117,10 +89,9 @@ export function LoginForm({ done }: { done: DoneKind | null }) {
       <PasswordStep
         done={done}
         notice={notice}
-        onSignedIn={() => router.replace(HOME)}
-        onChallenge={(challenge) => {
+        onCodeSent={(sent) => {
           setNotice(null);
-          setStep({ name: challenge.step, email: challenge.email });
+          setStep({ name: "code", sent });
         }}
       />
     </AuthCard>
@@ -130,13 +101,11 @@ export function LoginForm({ done }: { done: DoneKind | null }) {
 function PasswordStep({
   done,
   notice,
-  onSignedIn,
-  onChallenge,
+  onCodeSent,
 }: {
   done: DoneKind | null;
   notice: string | null;
-  onSignedIn: () => void;
-  onChallenge: (challenge: Challenge) => void;
+  onCodeSent: (sent: CodeSent) => void;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -161,13 +130,10 @@ function PasswordStep({
       const result = await api.POST("/api/v1/auth/login", {
         body: { email: email.trim(), password },
       });
-      const answer = unwrap(result);
+      const sent = unwrap(result);
       setPassword("");
-      if (result.response.status === 202) {
-        setBusy(false);
-        return onChallenge(answer as unknown as Challenge);
-      }
-      onSignedIn();
+      setBusy(false);
+      onCodeSent(sent);
     } catch (err) {
       setBusy(false);
       if (err instanceof ProblemError) {
@@ -202,7 +168,9 @@ function PasswordStep({
       className="flex flex-col gap-5"
       aria-describedby={error ? "login-error" : undefined}
     >
-      {done && !error && !notice ? <Alert tone="success">{DONE_MESSAGES[done]}</Alert> : null}
+      {done && !error && !notice ? (
+        <Alert tone={DONE_TONES[done]}>{DONE_MESSAGES[done]}</Alert>
+      ) : null}
       {notice && !error ? <Alert tone="info">{notice}</Alert> : null}
       {error ? (
         <div id="login-error">
@@ -239,8 +207,8 @@ function PasswordStep({
         Sign in
       </Button>
       <p className="text-caption text-muted">
-        Sessions end after 8 hours without activity. Password reset links work once and expire after
-        30 minutes.
+        After your password we email you a 6-digit code. You stay signed in for 24 hours. Password
+        reset links work once and expire after 30 minutes.
       </p>
     </form>
   );

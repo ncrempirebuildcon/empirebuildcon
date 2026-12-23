@@ -1,6 +1,6 @@
 /**
- * CodeList: a numbered list of short secret codes shown once, e.g. two-factor recovery codes
- * (board NoirCmsLogin's enrolment step). Large monospace text in a two-column grid.
+ * CodeList: a numbered list of short secret codes shown once (it showed two-factor recovery
+ * codes until D-063 removed them; kept for the next one-time list). Large monospace text in a two-column grid.
  *
  * Accessibility (WCAG 2.1 AA): screen readers would read "k7fq-2mzp" as a word or skip the dash,
  * so each code is also spelled out for them ("k 7 f q, 2 m z p") and the visible text is hidden

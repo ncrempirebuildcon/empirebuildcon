@@ -1,6 +1,6 @@
 /**
- * /admin/account ("My account", linked from the header): change your own password and, for
- * admins and super-admins, two-factor sign-in. Every signed-in role has it. Session checked on
+ * /admin/account ("My account", linked from the header): change your own password, and how
+ * signing in works (D-063). Every signed-in role has it. Session checked on
  * the server; the screen works in the browser (ARCHITECTURE.md §5).
  */
 import type { Metadata } from "next";

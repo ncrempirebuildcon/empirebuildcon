@@ -1,6 +1,6 @@
 /**
- * OneTimeCodeField: the 6-digit code from an authenticator app (board NoirCmsLogin, "Two-factor
- * check"): one wide input with large, spaced digits, not six separate boxes.
+ * OneTimeCodeField: a 6-digit one-time code, such as the sign-in code the CMS emails (board
+ * NoirCmsLogin, step 2): one wide input with large, spaced digits, not six separate boxes.
  *
  * WHY one input and not six boxes: six inputs break pasting, autofill from the phone's
  * keyboard ("From Messages" / password managers), and screen readers announce six unlabelled
@@ -13,7 +13,7 @@
  *   the field never shows an error for a harmless format.
  * - Label above, hint and error linked with `aria-describedby` (TextField does it).
  *
- * SECURITY: the code is a secret for 30 seconds; it is never stored or logged by this component.
+ * SECURITY: the code is a short-lived secret; it is never stored or logged by this component.
  */
 import { TextField, type TextFieldProps } from "./TextField";
 
@@ -25,7 +25,7 @@ export interface OneTimeCodeFieldProps extends Omit<
   value: string;
   /** Called with the digits only, at most `length` of them. */
   onValueChange: (digits: string) => void;
-  /** How many digits the code has. Defaults to 6 (RFC 6238 codes in authenticator apps). */
+  /** How many digits the code has. Defaults to 6. */
   length?: number;
 }
 

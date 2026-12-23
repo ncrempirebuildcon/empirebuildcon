@@ -581,7 +581,7 @@ Building part 1 against the design contract (D-020) needed some choices the cont
 - YouTube links are accepted as `watch?v=`, `youtu.be/`, `embed/`, `shorts/`, `live/` and `v/`; Vimeo as `vimeo.com/<id>` and `player.vimeo.com/video/<id>`. Assumed from the providers' current URL formats; not checked against their APIs.
 - The SEO warning lengths (60 and 160 characters) are where search results usually cut titles and descriptions. They are guidance, not limits.
 
-## D-036 · Phase 4 part 5: settings, users, two-factor sign-in and email (Accepted, 2026-10-26)
+## D-036 · Phase 4 part 5: settings, users, two-factor sign-in and email (Accepted, 2026-10-26; two-factor superseded by D-063)
 
 **Context:** Part 5 finishes the CMS core: settings, users and roles, the audit log, the consent-text screen, the forgot/setup/reset pages, two-factor sign-in for admins, and email. There is no Resend key yet, so email runs through a local dev mailbox until staging (Phase 9).
 **Decision:**
@@ -1164,3 +1164,19 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - The footer shows "CIN: …" when it is set.
   - `golive-check` FAILs in production without a CIN, as it does without an email or address.
 - **Open (owner and client):** rule 26 also lists a telephone number. D-060 made the phone optional, and `golive-check` still only WARNs without one. The client should give at least one company number for the footer before go-live. The grievance officer's name is the rule's contact person.
+
+## D-063 · Sign-in with an emailed code; 24-hour sessions; one device at a time in production (23 Dec 2026)
+
+- **Context:** on staging, `golive-check` FAILed because no super-admin had the authenticator-app two-factor (D-036) on. The owner doesn't want an authenticator app for the CMS. He asked instead for a one-time code emailed at every sign-in, a session that lasts 24 hours, and, on the live site, one device at a time. He chose to remove the authenticator app entirely.
+- **Decision:**
+  - **Every sign-in, for every role:** password, then a 6-digit code emailed to the account's own address. `login` always answers 202 (no session) with the 10-minute `__Host-empire_2fa` cookie; `POST /auth/code` with the code starts the session; `POST /auth/code/resend` sends a new one (after a minute, 3 times per sign-in; only the newest works).
+  - The code is made with `secrets`, stored only as a keyed hash bound to the sign-in, and travels Fernet-encrypted in the outbox (event `user.sign_in_code`) until the mail handler sends it. Its subject starts with the code, so a phone shows it in the notification. The handler sends nothing for a sign-in that finished, ended or got a newer code.
+  - Wrong codes count on the D-027 lockout like passwords. 5 wrong codes end the sign-in. The 20-codes-per-hour cap stays.
+  - **Sessions last 24 hours from the sign-in, with no idle limit** (was 8 hours idle and 7 days at most). Migration 0009 cut live sessions to 24 hours from their start.
+  - **Production allows one device at a time:** a completed sign-in revokes the account's other sessions as "replaced". The old browser's next request gets 401 with the problem type `/problems/signed-in-elsewhere`, and the CMS shows on the sign-in page: "You were signed out because your account signed in on another device." Staging and development keep several devices for testing.
+  - **Removed:** the authenticator app (TOTP, QR set-up, recovery codes), the `admin_2fa` flag, "Reset two-factor" in Users, the `reset-two-factor` CLI command, the `two_factor_*` emails, the tables `user_two_factor` and `two_factor_recovery_code`, and the `segno` dependency.
+  - `golive-check`: the "super-admin with two-factor" FAIL becomes "at least one active super-admin", plus a PASS line that states the sign-in rules for that environment.
+- **Trade-offs (the owner accepted them):**
+  - The second factor is the mailbox. Whoever controls the account's email can reset the password and read the code, so **every staff inbox needs its own 2-Step Verification** (for `ncrempirebuildcon@gmail.com`, Google's). An authenticator app on a phone would be stronger against a hacked inbox.
+  - Each sign-in depends on email delivery (Resend, a few seconds). If Resend is down, nobody can sign in until it's back; the outbox retries.
+  - One device at a time: signing in on the phone signs the laptop out. That is the point, and the message on the sign-in page says why.

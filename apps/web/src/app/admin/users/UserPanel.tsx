@@ -2,12 +2,12 @@
 /**
  * Manage one staff account, beside the users table (board NoirCmsUsers' row actions): change
  * the role, unlock, send a reset link (or a new setup link if they never set a password: "Resend
- * invite"), sign out everywhere, reset two-factor (lost phone), deactivate or reactivate. Every action except unlock and
- * the links asks first (ConfirmDialog); the answer appears as a status message.
+ * invite"), sign out everywhere, deactivate or reactivate. Every action except unlock and the
+ * links asks first (ConfirmDialog); the answer appears as a status message.
  *
  * SECURITY: the API is the gate (`users.manage`) and refuses demoting or deactivating the last
- * usable super-admin with a 409, whose sentence is shown as it comes. Your own account's role,
- * sessions and two-factor are changed under My account or by another super-admin, so those
+ * usable super-admin with a 409, whose sentence is shown as it comes. Your own account's role and
+ * sessions are changed under My account or by another super-admin, so those
  * actions are not offered here for yourself (a slip would lock you out mid-task).
  */
 import { useState } from "react";
@@ -18,7 +18,7 @@ import { ROLE_LABELS } from "@/lib/labels";
 import { problemMessage } from "@/lib/problems";
 import { ACCOUNT_STATUS, ROLE_ORDER, accountStatus, type RoleKey } from "@/lib/users";
 import { useReportDirty } from "@/components/admin/useUnsavedChanges";
-import { addedText, twoFactorText, type StaffUser } from "./userText";
+import { addedText, type StaffUser } from "./userText";
 
 interface Pending {
   title: string;
@@ -109,18 +109,6 @@ export function UserPanel({
       },
     });
 
-  const askResetTwoFactor = () =>
-    setPending({
-      title: `Reset ${user.name}'s two-factor?`,
-      body: "Use this when they've lost their phone. Their two-factor and recovery codes are removed and they are signed out everywhere; they get a security email. If two-factor is required for their role, their next sign-in asks them to set it up again.",
-      confirmLabel: "Reset two-factor",
-      tone: "danger",
-      run: async () => {
-        await call(api.POST("/api/v1/admin/users/{id}/reset-2fa", id));
-        return `${user.name}'s two-factor is reset and they are signed out everywhere.`;
-      },
-    });
-
   const askActive = () =>
     setPending(
       user.is_active
@@ -168,8 +156,6 @@ export function UserPanel({
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-small">
         <dt className="text-muted">Status</dt>
         <dd className="text-ivory">{ACCOUNT_STATUS[status]}</dd>
-        <dt className="text-muted">Two-factor</dt>
-        <dd className="text-ivory">{twoFactorText(user)}</dd>
         <dt className="text-muted">Last sign-in</dt>
         <dd className="text-ivory">{lastSignIn ? formatDateTime(lastSignIn) : "Never"}</dd>
       </dl>
@@ -177,8 +163,8 @@ export function UserPanel({
 
       {isMe ? (
         <Alert tone="info">
-          This is your own account. Change your password and two-factor under My account; another
-          super-admin can change your role.
+          This is your own account. Change your password under My account; another super-admin can
+          change your role.
         </Alert>
       ) : (
         <form
@@ -231,13 +217,6 @@ export function UserPanel({
           <li>
             <Button variant="secondary" disabled={busy} onClick={askRevoke}>
               Sign out everywhere
-            </Button>
-          </li>
-        ) : null}
-        {!isMe && user.two_factor_enabled ? (
-          <li>
-            <Button variant="danger" disabled={busy} onClick={askResetTwoFactor}>
-              Reset two-factor
             </Button>
           </li>
         ) : null}

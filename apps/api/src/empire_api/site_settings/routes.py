@@ -38,7 +38,6 @@ from empire_api.site_settings.models import FeatureFlag as FlagRow
 from empire_api.site_settings.models import Setting
 from empire_api.site_settings.service import can_edit, read_typed, read_values, update_group
 from empire_api.users import directory
-from empire_api.users import service as user_service
 from empire_api.users.deps import require, staff
 from empire_api.users.roles import RoleKey, has_permission
 from empire_api.users.schemas import UserRef
@@ -296,12 +295,7 @@ def _out(db: Session, row: FlagRow, info: SessionInfo) -> FeatureFlag:
     if not has_permission(info.user.role, "flags.manage"):
         reason: str | None = "Switching features needs flags.manage (admins and super-admins)."
     else:
-        refused = flags.refusal(
-            row,
-            not row.enabled,
-            role=info.user.role,
-            has_two_factor=info.user.two_factor_enabled,
-        )
+        refused = flags.refusal(row, not row.enabled, role=info.user.role)
         reason = refused[1] if refused else None
     return FeatureFlag(
         key=row.key,
@@ -340,27 +334,14 @@ def set_flag(
     request: Request,
     db: Db,
 ) -> FeatureFlag:
-    """Switch a feature on or off. Locked features (not built yet) answer 409. `admin_2fa`:
-    super-admins only (403), and switching it on needs your own two-factor on (409); switching
-    it on signs out every admin and super-admin without two-factor (audited), so they set it up
-    at their next sign-in."""
-    ip = client_ip(request)
-
-    def sign_out_without_two_factor(flag: FlagRow) -> dict[str, Any]:
-        # SECURITY (part 5 review L1): password-only sessions of admins end when admin_2fa goes on.
-        if flag.key != "admin_2fa" or not flag.enabled:
-            return {}
-        count = user_service.sign_out_admins_without_two_factor(db, actor.user.id, ip)
-        return {"accounts_signed_out": [None, count]}
-
+    """Switch a feature on or off. Locked features (not built yet) answer 409; super-admin-only
+    features answer 403 to anyone else."""
     row = flags.set_flag(
         db,
         key,
         body.enabled,
         actor_id=actor.user.id,
-        ip=ip,
+        ip=client_ip(request),
         actor_role=actor.user.role,
-        actor_has_two_factor=actor.user.two_factor_enabled,
-        on_switch=sign_out_without_two_factor,
     )
     return _out(db, row, actor)

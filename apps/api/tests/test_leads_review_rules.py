@@ -91,7 +91,7 @@ def test_addresses_in_one_ipv6_64_share_the_sign_in_limits() -> None:
         assert r.status_code == 429
     with edge_client("2001:db8:5:7::1") as client:  # another network may still sign in
         r = client.post("/api/v1/auth/login", json={"email": user.email, "password": GOOD_PASSWORD})
-        assert r.status_code == 200
+        assert r.status_code == 202  # the password is right; the emailed code comes next
 
 
 def test_ten_sign_ins_per_ipv6_64_across_accounts() -> None:
