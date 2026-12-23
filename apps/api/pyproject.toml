@@ -8,30 +8,30 @@ readme = "README.md"
 requires-python = ">=3.14,<3.15"
 license = { text = "Proprietary" }
 dependencies = [
-    "fastapi==0.162.2",
-    "uvicorn[standard]==0.54.0",
-    "sqlalchemy==2.1.8",
+    "fastapi==0.168.3",
+    "uvicorn[standard]==0.58.0",
+    "sqlalchemy==2.1.10",
     "alembic==1.20.1",
-    "pydantic==2.14.3",
-    "pydantic-settings==2.16.2",
-    "email-validator==2.3.0",
-    "psycopg[binary]==3.3.8",
-    "psycopg-pool==3.3.3",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "email-validator==2.4.0",
+    "psycopg[binary]==3.3.10",
+    "psycopg-pool==3.3.4",
     "pyjwt==2.15.1",
     "argon2-cffi==25.1.0",
     "structlog==26.1.0",
     "sentry-sdk==2.74.0",
     "cryptography==50.0.2",
-    "typer==0.28.0",
-    "uuid-utils==1.2.0",
+    "typer==0.29.5",
+    "uuid-utils==1.3.0",
     # The maps resolver follows Google short links on the server (projects/maps.py).
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     # Media (D-033): the official Cloudinary SDK (signing, upload, Admin API, delivery URLs),
     # Pillow to read photo dimensions and draw the SAMPLE tiles, and the multipart parser that
     # the capped upload reader streams through (media/multipart.py).
-    "cloudinary==1.47.0",
+    "cloudinary==1.48.0",
     "pillow==13.0.0",
-    "python-multipart==0.0.33",
+    "python-multipart==0.0.37",
 ]
 
 [project.scripts]
@@ -41,8 +41,8 @@ empire-worker = "empire_api.worker:main"
 [dependency-groups]
 dev = [
     "pytest==9.2.0",
-    "ruff==0.17.4",
-    "mypy==2.4.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
     "pip-audit==2.10.1",
 ]
 
