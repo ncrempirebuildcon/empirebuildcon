@@ -50,7 +50,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from empire_api.config import get_settings
@@ -62,6 +62,7 @@ from empire_api.mail import resend
 from empire_api.mail.transport import get_transport
 from empire_api.main import create_app
 from empire_api.media.store import get_store
+from empire_api.platform.models import OutboxEvent
 from empire_api.projects import blockers, maps, routes_catalogue
 from empire_api.site_settings.flags import seed_flags
 from empire_api.users import passwords
@@ -72,8 +73,6 @@ GOOD_PASSWORD = "correct horse battery staple"
 TABLES = (
     "email_message",
     "sign_in_challenge",
-    "two_factor_recovery_code",
-    "user_two_factor",
     "block",
     "page",
     "post",
@@ -225,10 +224,38 @@ class SignedIn:
         return {"X-CSRF-Token": self.csrf}
 
 
+def sent_code(user_id: object) -> str:
+    """The newest sign-in code made for this account, read from its outbox event (decrypted the
+    way the mail handler does), without draining the outbox."""
+    with get_sessionmaker()() as session:
+        event = session.scalars(
+            select(OutboxEvent)
+            .where(OutboxEvent.type == "user.sign_in_code")
+            .where(OutboxEvent.aggregate_id == str(user_id))
+            .order_by(OutboxEvent.id.desc())
+            .limit(1)
+        ).first()
+        assert event is not None, "no sign-in code was sent"
+        encrypted = str(event.payload["code_encrypted"])
+        return get_settings().fernet().decrypt(encrypted.encode()).decode()
+
+
 def sign_in(client: TestClient, user: User, password: str = GOOD_PASSWORD) -> SignedIn:
+    """Both steps: the password (202), then the emailed code (D-063)."""
     response = client.post("/api/v1/auth/login", json={"email": user.email, "password": password})
-    assert response.status_code == 200, response.text
-    return SignedIn(client=client, user=user, csrf=response.json()["csrf_token"])
+    assert response.status_code == 202, response.text
+    done = client.post("/api/v1/auth/code", json={"code": sent_code(user.id)})
+    assert done.status_code == 200, done.text
+    # WHY: the code's event was handled during the request (drain_soon); removing it keeps the
+    # outbox as empty as it was before D-063 for the many tests that count events.
+    with get_sessionmaker()() as session:
+        session.execute(
+            delete(OutboxEvent).where(
+                OutboxEvent.type == "user.sign_in_code", OutboxEvent.aggregate_id == str(user.id)
+            )
+        )
+        session.commit()
+    return SignedIn(client=client, user=user, csrf=done.json()["csrf_token"])
 
 
 @pytest.fixture

@@ -25,7 +25,8 @@
  */
 import { ProblemError, type Problem } from "@empire/api-client";
 import { api, call, currentCsrfToken, type Schema } from "@/lib/api";
-import { SIGN_IN_PATH } from "@/lib/routes";
+import { signedInElsewhere } from "@/lib/auth/signInCode";
+import { SIGN_IN_PATH, SIGNED_OUT_ELSEWHERE_PATH } from "@/lib/routes";
 import { titleFromFileName, type MediaKind } from "./files";
 import type { HonestLabel } from "./labels";
 import { prepareImage, type ImageEncoding } from "./resize";
@@ -184,7 +185,11 @@ export async function uploadPhoto(
     withCredentials: true,
     headers: token ? { "X-CSRF-Token": token } : {},
   });
-  if (result.status === 401) window.location.assign(SIGN_IN_PATH);
+  if (result.status === 401) {
+    window.location.assign(
+      signedInElsewhere(result.body) ? SIGNED_OUT_ELSEWHERE_PATH : SIGN_IN_PATH,
+    );
+  }
   if (result.status < 200 || result.status >= 300) {
     throw problemFrom(result, "Couldn't upload the photo.");
   }

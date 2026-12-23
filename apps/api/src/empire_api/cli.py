@@ -3,8 +3,6 @@
 Commands:
   create-superadmin  One-time: create the owner's account and print a setup link (D-009).
   create-user        Development/test only: a staff account with a password from stdin.
-  reset-two-factor   Break-glass: remove an account's two-factor when nobody can sign in to
-                     reset it in the CMS (lost phone and recovery codes). Audited, emailed.
   seed               Feature flags, default settings, the amenity catalogue, and the system and
                      legal pages as drafts (legal text: the D-017 placeholder) (idempotent);
                      in development and test also the draft consent texts (D-017).
@@ -116,29 +114,6 @@ def create_user(
         user.password_hash = passwords.hash_password(password)
         db.commit()
     _out(f"Created {role} account for {service.normalise_email(email)}.")
-
-
-@app.command("reset-two-factor")
-def reset_two_factor(
-    email: Annotated[str, typer.Option(help="The account whose authenticator is lost")],
-) -> None:
-    """Break-glass: remove an account's two-factor and sign it out everywhere.
-
-    For when the only super-admin lost both their phone and their recovery codes, so nobody can
-    use the CMS's "Reset two-factor". Needs shell access to the server (the same trust as
-    create-superadmin). Audited with no actor, and the person gets the security email. With the
-    admin_2fa flag on, their next sign-in asks them to set two-factor up again.
-    """
-    with get_sessionmaker()() as db:
-        user = service.find_user_by_email(db, email)
-        if user is None:
-            _fail("No staff account with this email.")
-            return
-        service.admin_reset_two_factor(db, user, actor_id=None, meta=None)
-    _out(
-        "Two-factor removed and every session signed out. The security email goes out with the "
-        "next outbox run."
-    )
 
 
 @app.command("seed")

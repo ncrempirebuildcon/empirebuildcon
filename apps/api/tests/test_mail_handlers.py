@@ -1,7 +1,7 @@
 """The email handlers (mail/handlers.py): password links, security notices, lead and visit alerts.
 
 Each test sends through the real outbox and the dev transport and reads the dev mailbox
-(two_factor_support.mail_to). Guards: `alert: false` sends nothing, no full phone (or email or
+(mail_support.mail_to). Guards: `alert: false` sends nothing, no full phone (or email or
 message) in any lead email, links never logged, a retried event never sends twice, dead links and
 inactive accounts get nothing, and emails that couldn't be sent show on the dashboard."""
 
@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from conftest import GOOD_PASSWORD, SignedIn, make_user, new_client, sign_in
+from conftest import GOOD_PASSWORD, SignedIn, make_user, new_client, sent_code
 from empire_api.db import get_sessionmaker
 from empire_api.integrations.handlers import handlers_for
 from empire_api.integrations.outbox_drain import drain
@@ -23,9 +23,9 @@ from empire_api.mail import handlers as mail_handlers
 from empire_api.mail.events import EMAIL_EVENT_TYPES
 from empire_api.mail.models import EmailMessage
 from empire_api.platform.models import OutboxEvent
-from empire_api.timeutil import today_ist
+from empire_api.timeutil import today_ist, utcnow
 from empire_api.users import service as user_service
-from empire_api.users.models import PasswordResetToken, User
+from empire_api.users.models import PasswordResetToken, SignInChallenge, User
 from leads_support import (
     LEADS,
     captured_logs,
@@ -35,7 +35,7 @@ from leads_support import (
     staff_client,
     submit_ok,
 )
-from two_factor_support import TWO_FA, all_mail, code, login, mail_to, turn_on, use_clock
+from mail_support import all_mail, last_mail_except_sign_in, login, mail_to, mailbox
 
 SETTINGS = "/api/v1/admin/settings"
 
@@ -261,38 +261,39 @@ def test_password_changes_and_resets_send_a_notice_but_the_first_password_does_n
     assert mail_to("fresh@example.com", "password_changed") == []
 
 
-def test_two_factor_changes_send_notices(
-    app: FastAPI, owner: SignedIn, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    clock = use_clock(monkeypatch)
-    admin_user = make_user("admin", email="admin@example.com")
-    admin = sign_in(new_client(app), admin_user)
-    enrolled = turn_on(admin, clock)
-    fresh = new_client(app)
-    login(fresh, admin_user.email)
-    assert (
-        fresh.post(
-            f"{TWO_FA}/verify", json={"recovery_code": enrolled.recovery_codes[0]}
-        ).status_code
-        == 200
-    )
-    owner.client.post(f"/api/v1/admin/users/{admin_user.id}/reset-2fa", headers=owner.headers())
-    templates = [m.template for m in mail_to(admin_user.email)]
-    assert set(templates) == {
-        "two_factor_enabled",
-        "two_factor_recovery_code_used",
-        "two_factor_reset",
-    }
-    [used] = mail_to(admin_user.email, "two_factor_recovery_code_used")
-    assert "9 are left" in used.text
-    signed = sign_in(new_client(app), admin_user)
-    again = turn_on(signed, clock)
-    signed.client.post(
-        f"{TWO_FA}/disable",
-        json={"current_password": GOOD_PASSWORD, "code": code(again.secret, clock)},
-        headers=signed.headers(),
-    )
-    assert len(mail_to(admin_user.email, "two_factor_disabled")) == 1
+def test_sign_in_code_email(app: FastAPI, db: Session) -> None:
+    """D-063: the code reaches only the account's own inbox, in the subject and the body, at once
+    (drain_soon); a resend sends the newest; an event whose sign-in is over sends nothing."""
+    user = make_user("sales", email="sales@example.com")
+    client = new_client(app)
+    assert login(client, user.email).status_code == 202
+    [message] = mail_to(user.email, "sign_in_code")
+    first = sent_code(user.id)
+    assert message.subject.startswith(first)
+    assert first in message.text
+    assert [m.to for m in mailbox().messages()] == [user.email]
+    first_event = db.scalars(
+        select(OutboxEvent).where(OutboxEvent.type == "user.sign_in_code")
+    ).one()
+    db.execute(update(SignInChallenge).values(code_sent_at=utcnow() - timedelta(minutes=2)))
+    db.commit()
+    assert client.post("/api/v1/auth/code/resend").status_code == 202
+    newest = sent_code(user.id)
+    texts = [m.text for m in mail_to(user.email, "sign_in_code")]
+    assert len(texts) == 2
+    assert any(newest in t for t in texts)
+    # The first event again (a retry, say): its code is no longer current, so nothing is sent.
+    mail_handlers.sign_in_code(db, first_event)
+    assert client.post("/api/v1/auth/code", json={"code": newest}).status_code == 200
+    db.expire_all()
+    last = db.scalars(
+        select(OutboxEvent)
+        .where(OutboxEvent.type == "user.sign_in_code")
+        .order_by(OutboxEvent.id.desc())
+    ).first()
+    assert last is not None
+    mail_handlers.sign_in_code(db, last)  # the sign-in is finished: nothing more is sent
+    assert len(mail_to(user.email, "sign_in_code")) == 2
 
 
 # --- Lead alerts ---------------------------------------------------------------------------
@@ -320,7 +321,7 @@ def test_a_new_lead_is_announced_to_the_sales_inbox_without_the_full_phone(
     assert "Rohit" not in mail.subject
     assert "Rohit Verma" in mail.text and "+91 98xxxxxx07" in mail.text
     assert f"/admin/leads/{lead_id(db, reference)}" in mail.links[0]
-    stored = all_mail()[-1]
+    stored = last_mail_except_sign_in()
     for secret in ("9876500007", "98765 00007", "+919876500007", "rohit.private", "after 6pm"):
         assert secret not in stored["text"] and secret not in stored["html"]
         assert secret not in stored["subject"]
@@ -469,7 +470,7 @@ def test_lead_email_html_is_plain_and_ours(
 ) -> None:
     set_inbox(owner, "sales-inbox@example.com")
     submit_ok(client, enquiry(texts, 9, name="Asha <b>Bold</b>"))
-    html = all_mail()[-1]["html"]
+    html = last_mail_except_sign_in()["html"]
     assert "<img" not in html and "<script" not in html and "<link" not in html
     assert "@import" not in html and "url(" not in html
     assert "&lt;b&gt;Bold&lt;/b&gt;" in html and "<b>Bold</b>" not in html
@@ -481,7 +482,7 @@ def test_company_lines_are_placeholders_until_filled(
 ) -> None:
     set_inbox(owner, "sales-inbox@example.com")
     submit_ok(client, enquiry(texts, 10))
-    assert "[Company name]" in all_mail()[-1]["text"]
+    assert "[Company name]" in last_mail_except_sign_in()["text"]
     owner.client.patch(
         f"{SETTINGS}/company", json={"brand_name": "Empire Test Brand"}, headers=owner.headers()
     )

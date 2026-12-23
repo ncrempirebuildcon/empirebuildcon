@@ -338,7 +338,7 @@ export function AdminShell({ me, section, heading, breadcrumb, children }: Admin
               <span className="text-small text-body">
                 Signed in as <strong className="text-ivory">{me.name}</strong>
               </span>
-              {/* Every role has an account page (password, two-factor), so no permission check. */}
+              {/* Every role has an account page (password, signing in), so no permission check. */}
               <Link
                 href={ACCOUNT_PATH}
                 aria-current={section === "account" ? "page" : undefined}

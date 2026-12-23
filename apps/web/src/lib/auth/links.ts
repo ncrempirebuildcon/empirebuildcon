@@ -75,15 +75,27 @@ export function passwordProblem(password: string): string | null {
   return null;
 }
 
-/** What the sign-in page says after a link was used (`/admin/login?done=setup|reset`). */
+/**
+ * What the sign-in page says on arrival (`/admin/login?done=…`): after a setup or reset link was
+ * used, or after a session ended because the account signed in on another device (D-063:
+ * production allows one device at a time; lib/api.ts and lib/session.ts send people here).
+ */
 export const DONE_MESSAGES = {
   setup: "Your password is set. Sign in with your work email and the new password.",
   reset: "Your password is changed and you're signed out everywhere. Sign in with the new one.",
+  elsewhere:
+    "You were signed out because your account signed in on another device. If that wasn't you, sign in and change your password.",
 } as const;
 
 export type DoneKind = keyof typeof DONE_MESSAGES;
 
+export const DONE_TONES: Record<DoneKind, "success" | "info"> = {
+  setup: "success",
+  reset: "success",
+  elsewhere: "info",
+};
+
 /** The `done` value of the sign-in address, if it is one we know (anything else is ignored). */
 export function doneKind(value: string | string[] | undefined): DoneKind | null {
-  return value === "setup" || value === "reset" ? value : null;
+  return value === "setup" || value === "reset" || value === "elsewhere" ? value : null;
 }

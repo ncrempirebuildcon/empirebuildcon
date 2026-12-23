@@ -1,5 +1,7 @@
 /** CMS addresses used in more than one place, so a rename happens once. */
 export const SIGN_IN_PATH = "/admin/login";
+/** Where a session ended by a sign-in on another device goes (D-063; lib/auth/links.ts). */
+export const SIGNED_OUT_ELSEWHERE_PATH = "/admin/login?done=elsewhere";
 export const PROJECTS_PATH = "/admin/projects";
 export const CATALOGUE_PATH = "/admin/catalogue";
 export const MEDIA_PATH = "/admin/media";

@@ -1,4 +1,4 @@
-"""Phase 4 part 5 additions around users and the audit log: the list's status, two-factor and
+"""Phase 4 part 5 additions around users and the audit log: the list's status and
 filters, invites that never return the link, the role table, masked audit IPs with the actor's
 role and IST date filters, `Me`, flags with plain-English titles, consent-text purposes, and the
 SAMPLE accounts seed."""
@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from conftest import SignedIn, make_user, new_client, sign_in
+from conftest import SignedIn, make_user, new_client
 from empire_api.config import get_settings
 from empire_api.db import get_sessionmaker
 from empire_api.platform import audit
@@ -25,7 +25,7 @@ from empire_api.users.role_docs import PERMISSION_GROUPS, ROLE_SUMMARIES
 from empire_api.users.roles import PERMISSIONS, ROLE_KEYS
 from empire_api.users.seed import SAMPLE_USERS, SampleUsersRefusedError, seed_sample_users
 from leads_support import staff_client
-from two_factor_support import login, mail_to, turn_on, use_clock
+from mail_support import login, mail_to
 
 USERS = "/api/v1/admin/users"
 AUDIT = "/api/v1/admin/audit-log"
@@ -34,10 +34,7 @@ AUDIT = "/api/v1/admin/audit-log"
 # --- Users list ----------------------------------------------------------------------------
 
 
-def test_the_list_shows_status_and_two_factor(
-    app: FastAPI, owner: SignedIn, db: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    clock = use_clock(monkeypatch)
+def test_the_list_shows_status(app: FastAPI, owner: SignedIn, db: Session) -> None:
     invited = owner.client.post(
         USERS,
         json={"email": "inv@example.com", "name": "Invited", "role": "sales"},
@@ -53,15 +50,12 @@ def test_the_list_shows_status_and_two_factor(
             .values(locked_until=datetime.now(UTC) + timedelta(minutes=10))
         )
         session.commit()
-    admin_user = make_user("admin", email="admin@example.com")
-    turn_on(sign_in(new_client(app), admin_user), clock)
     items = {u["email"]: u for u in owner.client.get(USERS).json()["items"]}
     assert items["inv@example.com"]["status"] == "invited"
     assert items["off@example.com"]["status"] == "deactivated"
     assert items["locked@example.com"]["status"] == "locked"
     assert items["owner@example.com"]["status"] == "active"
-    assert items["admin@example.com"]["two_factor_enabled"] is True
-    assert items["owner@example.com"]["two_factor_enabled"] is False
+    assert "two_factor_enabled" not in items["owner@example.com"]  # D-063
     assert items["owner@example.com"]["invite_sent_at"] is None
 
 
@@ -232,13 +226,12 @@ def test_nothing_here_edits_the_audit_log(owner: SignedIn, db: Session) -> None:
 # --- Me ------------------------------------------------------------------------------------
 
 
-def test_me_says_what_two_factor_means_for_you(app: FastAPI, owner: SignedIn) -> None:
+def test_me_has_no_two_factor_fields_any_more(owner: SignedIn) -> None:
+    """D-063: the emailed code replaced the authenticator app for everyone."""
     me = owner.client.get("/api/v1/auth/me").json()
-    assert me["can_use_two_factor"] is True and me["two_factor_required"] is False
-    assert me["two_factor_enabled"] is False and me["recovery_codes_left"] is None
     assert me["status"] == "active"
-    sales = staff_client(app, "sales").client.get("/api/v1/auth/me").json()
-    assert sales["can_use_two_factor"] is False
+    gone = {"can_use_two_factor", "two_factor_required", "two_factor_enabled"}
+    assert not gone & set(me) and "recovery_codes_left" not in me
 
 
 # --- Flags ---------------------------------------------------------------------------------
@@ -246,8 +239,9 @@ def test_me_says_what_two_factor_means_for_you(app: FastAPI, owner: SignedIn) ->
 
 def test_flags_have_titles_and_say_who_may_switch_them(app: FastAPI, owner: SignedIn) -> None:
     flags = {f["key"]: f for f in owner.client.get("/api/v1/admin/flags").json()}
-    assert flags["admin_2fa"]["title"] == "Two-factor sign-in for admins"
-    assert flags["admin_2fa"]["who_can_switch"].startswith("Super-admins only")
+    assert "admin_2fa" not in flags  # D-063
+    assert flags["chat_widget"]["title"]
+    assert flags["chat_widget"]["who_can_switch"] == "Admins and super-admins (flags.manage)"
     assert flags["chat_widget"]["can_switch"] is True
     assert flags["listings"]["can_switch"] is False
     assert (

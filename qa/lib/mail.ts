@@ -51,3 +51,25 @@ export function linkTo(mail: DevMail, path: string): string {
   }
   throw new Error(`No ${path} link in the email "${mail.subject}".`);
 }
+
+/**
+ * The 6-digit sign-in code in a `sign_in_code` email (D-063). The API puts it at the start of the
+ * subject ("123456 is your Empire CMS sign-in code"), so a phone shows it in the notification.
+ */
+export function signInCode(mail: DevMail): string {
+  const match = /^(\d{6}) /.exec(mail.subject);
+  if (!match?.[1]) throw new Error("No sign-in code in the email's subject.");
+  return match[1];
+}
+
+/** The id of the newest message of one kind to `email`, or undefined when there is none yet. */
+export async function newestMailId(
+  request: APIRequestContext,
+  email: string,
+  template: string,
+): Promise<string | undefined> {
+  const query = `to=${encodeURIComponent(email)}&template=${encodeURIComponent(template)}`;
+  const response = await request.get(`/api/v1/dev-mail/latest?${query}`);
+  if (response.status() !== 200) return undefined;
+  return ((await response.json()) as DevMail).id;
+}

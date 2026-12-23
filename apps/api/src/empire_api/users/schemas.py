@@ -1,10 +1,10 @@
 """Request and response models for auth and user administration (design contract schemas
 LoginRequest, Me, User, UserInput, Role, PasswordForgot/Reset/Change, AuditEntry, PageMeta).
 
-Contract additions (Phase 4 part 5): `User.status`, `two_factor_enabled` and `invite_sent_at`;
-`Me.two_factor_required`, `can_use_two_factor` and `recovery_codes_left`; the two-factor shapes
-(TwoFactorChallenge, TwoFactorSetup, TwoFactorCode, TwoFactorProof, …); `Role.summary` and
+Contract additions (Phase 4 part 5): `User.status` and `invite_sent_at`; `Role.summary` and
 `user_count`; `Permission` (the role table's rows); `AuditEntry.actor` gains `role`.
+D-063: the emailed sign-in code (SignInCodeSent, SignInCode) replaced the authenticator-app
+two-factor shapes, and `User.two_factor_enabled` and Me's two-factor fields are gone.
 
 SECURITY: staff request bodies use `extra="forbid"` so unknown fields are rejected
 (SECURITY.md §5), and every string has a length limit. Passwords and codes are hidden from
@@ -15,10 +15,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
-from pydantic_core import PydanticCustomError
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from empire_api.users.passwords import MAX_LENGTH, MIN_LENGTH
 from empire_api.users.roles import RoleKey
@@ -55,7 +54,7 @@ class PasswordChange(StrictModel):
 
 
 class User(BaseModel):
-    """`User` in the design contract, plus status and two-factor (part 5)."""
+    """`User` in the design contract, plus status (part 5)."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -74,9 +73,6 @@ class User(BaseModel):
         description="deactivated (is_active false), invited (no password set yet), locked "
         "(locked_until is in the future: locked from at least one network) or active."
     )
-    two_factor_enabled: bool = Field(
-        description="Two-factor sign-in is set up and confirmed with a code."
-    )
     invite_sent_at: datetime | None = Field(
         default=None, description="When the newest setup link was sent (invited accounts only)."
     )
@@ -87,23 +83,11 @@ class Me(User):
 
     permissions: list[str]
     csrf_token: str
-    can_use_two_factor: bool = Field(
-        description="This role may turn two-factor on (admin and super-admin)."
-    )
-    two_factor_required: bool = Field(
-        description="The admin_2fa flag is on and this role must use two-factor."
-    )
-    recovery_codes_left: int | None = Field(
-        description="Unused recovery codes; null when two-factor is off."
-    )
 
 
-# --- Two-factor (Phase 4 part 5) ---------------------------------------------------------------
+# --- The emailed sign-in code (D-063) ----------------------------------------------------------
 
-Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=6, max_length=12)]
-RecoveryCode = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=10, max_length=20)
-]
+Code = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
 
 
 class OutShape(BaseModel):
@@ -113,68 +97,21 @@ class OutShape(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
 
-class TwoFactorChallenge(OutShape):
-    """202 from `login`: the password was right, but there is a second step (no session yet).
-    The `__Host-empire_2fa` cookie (HttpOnly, 5 minutes) carries the challenge."""
+class SignInCodeSent(OutShape):
+    """202 from `login` (and `code/resend`): the password was right and a 6-digit code is on its
+    way to the account's email (no session yet). The `__Host-empire_2fa` cookie (HttpOnly,
+    10 minutes) carries the sign-in; POST /auth/code with the code finishes it."""
 
-    status: Literal["two_factor_required"] = "two_factor_required"
-    step: Literal["verify", "setup"] = Field(
-        description="verify: enter a code (POST /auth/2fa/verify). setup: two-factor must be set "
-        "up now (POST /auth/2fa/enrol, then /auth/2fa/enrol/confirm)."
-    )
-    email: str
-    expires_in_seconds: int
+    status: Literal["code_sent"] = "code_sent"
+    email: str = Field(description="Where the code was sent: the account's own address.")
+    expires_in_seconds: int = Field(description="How long the code and this sign-in stay open.")
+    resend_after_seconds: int = Field(description="Wait this long before asking for a new code.")
 
 
-class TwoFactorSetup(OutShape):
-    """Shown once while setting two-factor up. SECURITY: holds the secret; never cached."""
-
-    otpauth_uri: str = Field(description="otpauth://totp/… for apps that open links")
-    secret: str = Field(description="The key to type into the app, in groups of four")
-    qr_svg_data_url: str = Field(description="data:image/svg+xml QR code of otpauth_uri")
-    digits: int = 6
-    period_seconds: int = 30
-
-
-class TwoFactorCode(StrictModel):
-    """A 6-digit code from the authenticator app."""
+class SignInCode(StrictModel):
+    """The 6-digit code from the sign-in email."""
 
     code: Code = Field(repr=False)
-
-
-class TwoFactorProof(StrictModel):
-    """Exactly one: a code from the app, or one of the recovery codes."""
-
-    code: Code | None = Field(default=None, repr=False)
-    recovery_code: RecoveryCode | None = Field(default=None, repr=False)
-
-    @model_validator(mode="after")
-    def _exactly_one(self) -> Self:
-        if (self.code is None) == (self.recovery_code is None):
-            raise PydanticCustomError(
-                "one_proof", "Enter the code from your app, or one recovery code."
-            )
-        return self
-
-
-class PasswordConfirm(StrictModel):
-    current_password: str = Field(min_length=1, max_length=MAX_LENGTH, repr=False)
-
-
-class TwoFactorDisable(TwoFactorProof):
-    current_password: str = Field(min_length=1, max_length=MAX_LENGTH, repr=False)
-
-
-class RecoveryCodes(OutShape):
-    """Shown once. SECURITY: never stored in plain text; only keyed hashes are kept."""
-
-    recovery_codes: list[str]
-
-
-class TwoFactorEnrolled(RecoveryCodes):
-    """The forced set-up at sign-in is done: recovery codes (shown once) and the session."""
-
-    me: Me
 
 
 class UserInput(StrictModel):

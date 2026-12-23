@@ -1,8 +1,10 @@
-// CMS sign-in journey: sign in, see the shell, check the cookie flags, sign out (SECURITY.md §1).
+// CMS sign-in journey: password, then the emailed code (D-063), see the shell, check the cookie
+// flags, sign out (SECURITY.md §1).
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { AUTH_FILE } from "../global-setup";
+import { enterEmailedCode, submitPassword } from "../lib/auth";
 
 const user = JSON.parse(readFileSync(AUTH_FILE, "utf8")) as {
   email: string;
@@ -28,9 +30,17 @@ test("signed-out visitors are sent to the sign-in page", async ({ page }) => {
 
 test("staff can sign in and sign out", async ({ page, context }) => {
   await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  const before = await submitPassword(page, user.email, user.password);
+  // The right password alone starts no session: the code comes first.
+  expect((await context.cookies()).some((c) => c.name === "__Host-empire_session")).toBe(false);
+  const code = page.getByLabel("6-digit code");
+  await expect(code).toHaveAttribute("autocomplete", "one-time-code");
+  await expect(code).toHaveAttribute("inputmode", "numeric");
+  await expect(page.getByRole("button", { name: /^Send a new code in \d+ s$/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await enterEmailedCode(page, user.email, before);
 
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByText(`Signed in as ${user.name}`)).toBeVisible();

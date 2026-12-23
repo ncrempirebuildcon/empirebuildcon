@@ -6,7 +6,8 @@
  * open sends the user back to sign in instead of showing a confusing error.
  */
 import { createApiClient, unwrap, type components, type paths } from "@empire/api-client";
-import { SIGN_IN_PATH } from "./routes";
+import { signedInElsewhere } from "./auth/signInCode";
+import { SIGN_IN_PATH, SIGNED_OUT_ELSEWHERE_PATH } from "./routes";
 
 export const api = createApiClient();
 
@@ -34,14 +35,17 @@ export type Schema<Name extends keyof components["schemas"]> = components["schem
 
 /**
  * Awaits an openapi-fetch call and returns its data, or throws `ProblemError`.
- * A 401 (session expired or revoked) also starts a full navigation to the sign-in page.
+ * A 401 (session expired or revoked) also starts a full navigation to the sign-in page, which
+ * says why when a sign-in on another device ended this session (D-063).
  */
 export async function call<T>(
   request: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
   const result = await request;
   if (result.response.status === 401 && typeof window !== "undefined") {
-    window.location.assign(SIGN_IN_PATH);
+    window.location.assign(
+      signedInElsewhere(result.error) ? SIGNED_OUT_ELSEWHERE_PATH : SIGN_IN_PATH,
+    );
   }
   return unwrap(result);
 }

@@ -1,19 +1,18 @@
-"""Auth endpoints: /api/v1/auth/* (design contract tag "Auth"); the two-factor steps are in
-routes_two_factor.py.
+"""Auth endpoints: /api/v1/auth/* (design contract tag "Auth").
 
 Collaborators: users/sign_in.py and users/service.py do the work; this module only maps HTTP to
 service calls, sets and clears the cookies, and shapes responses.
 
-Contract change (Phase 4 part 5): `login` answers 202 with a TwoFactorChallenge (and the
-`__Host-empire_2fa` cookie, no session) when the account needs a second step; 200 with `Me` as
-before otherwise.
+Contract change (D-063): `login` always answers 202 with SignInCodeSent (and the
+`__Host-empire_2fa` cookie, no session): a 6-digit code goes to the account's email, and
+`POST /auth/code` with it starts the session. `POST /auth/code/resend` sends a new one.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any, Final
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -21,7 +20,12 @@ from empire_api.db import get_db
 from empire_api.errors import problem_responses
 from empire_api.integrations.outbox_drain import drain_soon
 from empire_api.platform.crypto import client_ip
-from empire_api.users import schemas, service, sign_in, two_factor
+from empire_api.users import schemas, service, sign_in
+from empire_api.users.challenge_cookie import (
+    CHALLENGE_COOKIE,
+    clear_challenge_cookie,
+    set_challenge_cookie,
+)
 from empire_api.users.deps import PUBLIC, CurrentSession, signed_in_route
 from empire_api.users.models import User as UserRow
 from empire_api.users.roles import permissions_for
@@ -31,7 +35,8 @@ from empire_api.users.schemas import (
     PasswordChange,
     PasswordForgot,
     PasswordReset,
-    TwoFactorChallenge,
+    SignInCode,
+    SignInCodeSent,
 )
 from empire_api.users.sessions import (
     SessionInfo,
@@ -39,12 +44,16 @@ from empire_api.users.sessions import (
     csrf_token_for,
     set_session_cookie,
 )
-from empire_api.users.two_factor_cookie import set_challenge_cookie
 
 router = APIRouter(
     prefix="/api/v1/auth", tags=["Auth"], responses=problem_responses(401, 403, 422, 429)
 )
 Db = Annotated[Session, Depends(get_db)]
+ChallengeToken = Annotated[str | None, Cookie(alias=CHALLENGE_COOKIE, include_in_schema=False)]
+CODE_RATE: Final = (
+    "5 tries per sign-in (then it ends), and 20 codes per account per hour across networks "
+    "(429 after). A new code at most once a minute, 3 times per sign-in."
+)
 
 
 def request_meta(request: Request) -> service.RequestMeta:
@@ -52,16 +61,9 @@ def request_meta(request: Request) -> service.RequestMeta:
 
 
 def me_for(db: Session, user: UserRow, csrf_token: str) -> Me:
-    """`Me` for a signed-in account (also the answer of every completed sign-in step)."""
+    """`Me` for a signed-in account (also the answer of a completed sign-in)."""
     base = schemas.User.model_validate(user).model_dump()
-    return Me(
-        **base,
-        permissions=permissions_for(user.role),
-        csrf_token=csrf_token,
-        can_use_two_factor=two_factor.can_use(user),
-        two_factor_required=two_factor.required_by_flag(db, user),
-        recovery_codes_left=two_factor.recovery_codes_left(db, user),
-    )
+    return Me(**base, permissions=permissions_for(user.role), csrf_token=csrf_token)
 
 
 def me_payload(db: Session, info: SessionInfo) -> Me:
@@ -74,32 +76,83 @@ def signed_in_answer(db: Session, done: sign_in.SignedIn, response: Response) ->
     return me_for(db, done.user, csrf_token_for(done.session_id))
 
 
+def _code_sent(result: sign_in.CodeSent) -> JSONResponse:
+    sent = SignInCodeSent(
+        email=result.user.email,
+        expires_in_seconds=result.expires_in_seconds,
+        resend_after_seconds=result.resend_after_seconds,
+    )
+    answer = JSONResponse(sent.model_dump(), status_code=202)
+    set_challenge_cookie(answer, result.challenge_token)
+    return answer
+
+
+def _second_step() -> dict[str, Any]:
+    marker = dict(PUBLIC["openapi_extra"])
+    return {"openapi_extra": {**marker, "x-rate-limit": CODE_RATE, "x-cookie": CHALLENGE_COOKIE}}
+
+
 @router.post(
     "/login",
-    response_model=Me,
+    status_code=202,
+    response_model=SignInCodeSent,
     operation_id="login",
     responses={
         202: {
-            "model": TwoFactorChallenge,
-            "description": "Password right; a two-factor step comes next (no session yet). Sets "
-            "the __Host-empire_2fa cookie (HttpOnly, SameSite=Strict, 5 minutes).",
+            "description": "Password right; a 6-digit code was emailed to the account (no "
+            "session yet). Sets the __Host-empire_2fa cookie (HttpOnly, SameSite=Strict, "
+            "10 minutes)."
         }
     },
     **PUBLIC,
 )
-def login(body: LoginRequest, request: Request, response: Response, db: Db) -> Response | Me:
-    """Sign in. 5 failed attempts (passwords or codes) lock the account for 15 minutes on that
-    network. With two-factor, a right password answers 202 and the session starts only after
-    the code (POST /auth/2fa/verify) or the forced set-up (/auth/2fa/enrol…)."""
+def login(
+    body: LoginRequest, request: Request, background: BackgroundTasks, db: Db
+) -> JSONResponse:
+    """Sign in, step 1. 5 failed passwords lock the account for 15 minutes on that network. A
+    right password emails a code; the session starts only after it (POST /auth/code)."""
     result = sign_in.login(db, body.email, body.password, request_meta(request))
-    if isinstance(result, sign_in.SignedIn):
-        return signed_in_answer(db, result, response)
-    challenge = TwoFactorChallenge(
-        step=result.step, email=result.user.email, expires_in_seconds=result.expires_in_seconds
-    )
-    answer = JSONResponse(challenge.model_dump(), status_code=202)
-    set_challenge_cookie(answer, result.challenge_token)
-    return answer
+    drain_soon(background)  # the code email goes out straight away
+    return _code_sent(result)
+
+
+@router.post(
+    "/code",
+    response_model=Me,
+    operation_id="sign_in_code",
+    summary="Sign-in step 2: the 6-digit code from the email",
+    **_second_step(),
+)
+def sign_in_code(
+    body: SignInCode,
+    request: Request,
+    response: Response,
+    db: Db,
+    challenge: ChallengeToken = None,
+) -> Me:
+    """Completes the sign-in started by `login`'s 202: sets the session cookie (24 hours) and
+    clears the challenge cookie. In production every other session of the account ends (one
+    device at a time). A wrong code answers 401; the 5th ends the sign-in."""
+    done = sign_in.verify_code(db, challenge, body.code, request_meta(request))
+    clear_challenge_cookie(response)
+    return signed_in_answer(db, done, response)
+
+
+@router.post(
+    "/code/resend",
+    status_code=202,
+    response_model=SignInCodeSent,
+    operation_id="sign_in_code_resend",
+    summary="Email a new sign-in code (the old one stops working)",
+    **_second_step(),
+)
+def sign_in_code_resend(
+    request: Request, background: BackgroundTasks, db: Db, challenge: ChallengeToken = None
+) -> JSONResponse:
+    """At most once a minute and 3 times per sign-in (429 otherwise)."""
+    result = sign_in.resend_code(db, challenge, request_meta(request))
+    drain_soon(background)
+    return _code_sent(result)
 
 
 @router.post("/logout", status_code=204, operation_id="logout", **signed_in_route(write=True))
@@ -113,7 +166,7 @@ def logout(info: CurrentSession, request: Request, db: Db) -> Response:
 
 @router.get("/me", response_model=Me, operation_id="me", **signed_in_route())
 def me(info: CurrentSession, db: Db) -> Me:
-    """Current user, permissions, two-factor state and CSRF token."""
+    """Current user, permissions and CSRF token."""
     return me_payload(db, info)
 
 

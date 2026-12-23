@@ -202,7 +202,7 @@ def deliver_writes_soon(request: Request, background: BackgroundTasks) -> None:
 
 def cleanup(now: datetime | None = None) -> dict[str, int]:
     """Delete expired sessions, used/expired reset tokens, old rate-limit buckets and sign-in
-    challenges (two-factor second steps), send
+    challenges (the emailed-code step of a sign-in), send
     unconfirmed direct uploads to be destroyed (media/uploads.discard_stale_intents), and
     anonymise leads with no activity for the retention period (leads/erasure.py, SECURITY.md §8).
     """

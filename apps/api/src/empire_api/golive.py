@@ -211,22 +211,20 @@ def check_people(db: Session) -> list[Check]:
             select(User).where(User.is_active.is_(True), User.role.in_(("super_admin", "admin")))
         )
     )
-    supers = [u for u in admins if u.role == "super_admin"]
-    if any(u.two_factor_enabled for u in supers):
-        checks.append(Check("PASS", "super-admin", "At least one uses two-factor sign-in."))
+    if any(u.role == "super_admin" for u in admins):
+        checks.append(Check("PASS", "super-admin", "At least one active super-admin."))
     else:
-        checks.append(
-            Check("FAIL", "super-admin", "No active super-admin with two-factor sign-in.")
+        checks.append(Check("FAIL", "super-admin", "No active super-admin account."))
+    # D-063: every sign-in needs the code emailed to the account; the session lasts 24 hours.
+    one_device = get_settings().app_env == "production"
+    devices = "one device at a time" if one_device else "several devices (staging only)"
+    checks.append(
+        Check(
+            "PASS",
+            "sign-in",
+            f"Password and an emailed code; sessions last 24 hours; {devices}.",
         )
-    without = sorted(u.email for u in admins if not u.two_factor_enabled)
-    if without:
-        checks.append(
-            Check(
-                "WARN",
-                "two-factor",
-                f"{len(without)} admin(s) without two-factor: " + ", ".join(without),
-            )
-        )
+    )
     routing = read_typed(db, "lead_routing", LeadRoutingSettings)
     if routing.inbox_email:
         checks.append(Check("PASS", "lead alerts", f"Sent to {routing.inbox_email}."))

@@ -329,10 +329,8 @@ export interface paths {
         head?: never;
         /**
          * Set Flag
-         * @description Switch a feature on or off. Locked features (not built yet) answer 409. `admin_2fa`:
-         *     super-admins only (403), and switching it on needs your own two-factor on (409); switching
-         *     it on signs out every admin and super-admin without two-factor (audited), so they set it up
-         *     at their next sign-in.
+         * @description Switch a feature on or off. Locked features (not built yet) answer 409; super-admin-only
+         *     features answer 403 to anyone else.
          */
         patch: operations["set_flag"];
         trace?: never;
@@ -1729,28 +1727,6 @@ export interface paths {
         patch: operations["update_user"];
         trace?: never;
     };
-    "/api/v1/admin/users/{id}/reset-2fa": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Remove someone's two-factor (lost phone); signs them out everywhere
-         * @description Audited, and the person gets a security email. With the admin_2fa flag on, their next
-         *     sign-in asks them to set it up again. Not for your own account (409): My account turns it
-         *     off with your password and a code, which this route doesn't ask for.
-         */
-        post: operations["reset_user_two_factor"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/users/{id}/revoke-sessions": {
         parameters: {
             query?: never;
@@ -1825,24 +1801,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/2fa/disable": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Turn two-factor off (password and a code or recovery code) */
-        post: operations["two_factor_disable"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/2fa/enrol": {
+    "/api/v1/auth/code": {
         parameters: {
             query?: never;
             header?: never;
@@ -1852,18 +1811,19 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Forced set-up at sign-in, part 1: the key and QR code
-         * @description For `login`'s 202 with `step: setup` (the admin_2fa flag is on and this admin has no
-         *     two-factor yet). Each call makes a new key; only the newest one can be confirmed.
+         * Sign-in step 2: the 6-digit code from the email
+         * @description Completes the sign-in started by `login`'s 202: sets the session cookie (24 hours) and
+         *     clears the challenge cookie. In production every other session of the account ends (one
+         *     device at a time). A wrong code answers 401; the 5th ends the sign-in.
          */
-        post: operations["two_factor_enrol_start"];
+        post: operations["sign_in_code"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/2fa/enrol/confirm": {
+    "/api/v1/auth/code/resend": {
         parameters: {
             query?: never;
             header?: never;
@@ -1873,89 +1833,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Forced set-up at sign-in, part 2: confirm a code, get recovery codes, sign in
-         * @description A right code turns two-factor on, starts the session (cookie) and returns the ten
-         *     recovery codes, shown only this once.
+         * Email a new sign-in code (the old one stops working)
+         * @description At most once a minute and 3 times per sign-in (429 otherwise).
          */
-        post: operations["two_factor_enrol_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/2fa/recovery-codes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** New recovery codes (a code or recovery code); the old ones stop working */
-        post: operations["two_factor_recovery_codes"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/2fa/setup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Turn two-factor on, part 1 (needs your password)
-         * @description Admins and super-admins only (403 otherwise); 409 when it is already on.
-         */
-        post: operations["two_factor_setup_start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/2fa/setup/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Turn two-factor on, part 2: confirm a code, get recovery codes
-         * @description Other sessions of this account are signed out. The codes are shown only this once.
-         */
-        post: operations["two_factor_setup_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/2fa/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sign-in step 2: a code from the app, or a recovery code
-         * @description Completes the sign-in started by `login`'s 202 (`step: verify`): sets the session cookie
-         *     and clears the challenge cookie. A wrong code answers 401 and counts toward the lockout.
-         */
-        post: operations["two_factor_verify"];
+        post: operations["sign_in_code_resend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1973,9 +1854,8 @@ export interface paths {
         put?: never;
         /**
          * Login
-         * @description Sign in. 5 failed attempts (passwords or codes) lock the account for 15 minutes on that
-         *     network. With two-factor, a right password answers 202 and the session starts only after
-         *     the code (POST /auth/2fa/verify) or the forced set-up (/auth/2fa/enrol…).
+         * @description Sign in, step 1. 5 failed passwords lock the account for 15 minutes on that network. A
+         *     right password emails a code; the session starts only after it (POST /auth/code).
          */
         post: operations["login"];
         delete?: never;
@@ -2013,7 +1893,7 @@ export interface paths {
         };
         /**
          * Me
-         * @description Current user, permissions, two-factor state and CSRF token.
+         * @description Current user, permissions and CSRF token.
          */
         get: operations["me"];
         put?: never;
@@ -4562,11 +4442,6 @@ export interface components {
         /** Me */
         Me: {
             /**
-             * Can Use Two Factor
-             * @description This role may turn two-factor on (admin and super-admin).
-             */
-            can_use_two_factor: boolean;
-            /**
              * Created At
              * Format: date-time
              */
@@ -4601,11 +4476,6 @@ export interface components {
             /** Phone */
             phone?: string | null;
             /**
-             * Recovery Codes Left
-             * @description Unused recovery codes; null when two-factor is off.
-             */
-            recovery_codes_left: number | null;
-            /**
              * Role
              * @enum {string}
              */
@@ -4616,16 +4486,6 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "invited" | "locked" | "deactivated";
-            /**
-             * Two Factor Enabled
-             * @description Two-factor sign-in is set up and confirmed with a code.
-             */
-            two_factor_enabled: boolean;
-            /**
-             * Two Factor Required
-             * @description The admin_2fa flag is on and this role must use two-factor.
-             */
-            two_factor_required: boolean;
         };
         /**
          * Media
@@ -5241,11 +5101,6 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
-        };
-        /** PasswordConfirm */
-        PasswordConfirm: {
-            /** Current Password */
-            current_password: string;
         };
         /** PasswordForgot */
         PasswordForgot: {
@@ -6662,14 +6517,6 @@ export interface components {
             /** Meta Pixel Id */
             meta_pixel_id: string | null;
         };
-        /**
-         * RecoveryCodes
-         * @description Shown once. SECURITY: never stored in plain text; only keyed hashes are kept.
-         */
-        RecoveryCodes: {
-            /** Recovery Codes */
-            recovery_codes: string[];
-        };
         /** Redirect */
         Redirect: {
             /**
@@ -7043,6 +6890,43 @@ export interface components {
             seo_defaults: components["schemas"]["SeoDefaultsSettings"];
             social: components["schemas"]["SocialSettings"];
             tracking: components["schemas"]["TrackingSettings"];
+        };
+        /**
+         * SignInCode
+         * @description The 6-digit code from the sign-in email.
+         */
+        SignInCode: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * SignInCodeSent
+         * @description 202 from `login` (and `code/resend`): the password was right and a 6-digit code is on its
+         *     way to the account's email (no session yet). The `__Host-empire_2fa` cookie (HttpOnly,
+         *     10 minutes) carries the sign-in; POST /auth/code with the code finishes it.
+         */
+        SignInCodeSent: {
+            /**
+             * Email
+             * @description Where the code was sent: the account's own address.
+             */
+            email: string;
+            /**
+             * Expires In Seconds
+             * @description How long the code and this sign-in stay open.
+             */
+            expires_in_seconds: number;
+            /**
+             * Resend After Seconds
+             * @description Wait this long before asking for a new code.
+             */
+            resend_after_seconds: number;
+            /**
+             * Status
+             * @default code_sent
+             * @constant
+             */
+            status: "code_sent";
         };
         /** SiteVisit */
         SiteVisit: {
@@ -7630,96 +7514,6 @@ export interface components {
                 [key: string]: string;
             };
         };
-        /**
-         * TwoFactorChallenge
-         * @description 202 from `login`: the password was right, but there is a second step (no session yet).
-         *     The `__Host-empire_2fa` cookie (HttpOnly, 5 minutes) carries the challenge.
-         */
-        TwoFactorChallenge: {
-            /** Email */
-            email: string;
-            /** Expires In Seconds */
-            expires_in_seconds: number;
-            /**
-             * Status
-             * @default two_factor_required
-             * @constant
-             */
-            status: "two_factor_required";
-            /**
-             * Step
-             * @description verify: enter a code (POST /auth/2fa/verify). setup: two-factor must be set up now (POST /auth/2fa/enrol, then /auth/2fa/enrol/confirm).
-             * @enum {string}
-             */
-            step: "verify" | "setup";
-        };
-        /**
-         * TwoFactorCode
-         * @description A 6-digit code from the authenticator app.
-         */
-        TwoFactorCode: {
-            /** Code */
-            code: string;
-        };
-        /** TwoFactorDisable */
-        TwoFactorDisable: {
-            /** Code */
-            code?: string | null;
-            /** Current Password */
-            current_password: string;
-            /** Recovery Code */
-            recovery_code?: string | null;
-        };
-        /**
-         * TwoFactorEnrolled
-         * @description The forced set-up at sign-in is done: recovery codes (shown once) and the session.
-         */
-        TwoFactorEnrolled: {
-            me: components["schemas"]["Me"];
-            /** Recovery Codes */
-            recovery_codes: string[];
-        };
-        /**
-         * TwoFactorProof
-         * @description Exactly one: a code from the app, or one of the recovery codes.
-         */
-        TwoFactorProof: {
-            /** Code */
-            code?: string | null;
-            /** Recovery Code */
-            recovery_code?: string | null;
-        };
-        /**
-         * TwoFactorSetup
-         * @description Shown once while setting two-factor up. SECURITY: holds the secret; never cached.
-         */
-        TwoFactorSetup: {
-            /**
-             * Digits
-             * @default 6
-             */
-            digits: number;
-            /**
-             * Otpauth Uri
-             * @description otpauth://totp/… for apps that open links
-             */
-            otpauth_uri: string;
-            /**
-             * Period Seconds
-             * @default 30
-             */
-            period_seconds: number;
-            /**
-             * Qr Svg Data Url
-             * @description data:image/svg+xml QR code of otpauth_uri
-             */
-            qr_svg_data_url: string;
-            /**
-             * Secret
-             * @description The key to type into the app, in groups of four
-             */
-            secret: string;
-        };
         /** UploadConfirm */
         UploadConfirm: {
             /** Attach To */
@@ -7799,7 +7593,7 @@ export interface components {
         };
         /**
          * User
-         * @description `User` in the design contract, plus status and two-factor (part 5).
+         * @description `User` in the design contract, plus status (part 5).
          */
         User: {
             /**
@@ -7843,11 +7637,6 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "invited" | "locked" | "deactivated";
-            /**
-             * Two Factor Enabled
-             * @description Two-factor sign-in is set up and confirmed with a code.
-             */
-            two_factor_enabled: boolean;
         };
         /** UserInput */
         UserInput: {
@@ -16305,71 +16094,6 @@ export interface operations {
             };
         };
     };
-    reset_user_two_factor: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     revoke_user_sessions: {
         parameters: {
             query?: never;
@@ -16616,7 +16340,7 @@ export interface operations {
             };
         };
     };
-    two_factor_disable: {
+    sign_in_code: {
         parameters: {
             query?: never;
             header?: never;
@@ -16625,469 +16349,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TwoFactorDisable"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    two_factor_enrol_start: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TwoFactorSetup"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    two_factor_enrol_confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TwoFactorCode"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TwoFactorEnrolled"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    two_factor_recovery_codes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TwoFactorProof"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecoveryCodes"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    two_factor_setup_start: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasswordConfirm"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TwoFactorSetup"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    two_factor_setup_confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TwoFactorCode"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecoveryCodes"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid input */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    two_factor_verify: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TwoFactorProof"];
+                "application/json": components["schemas"]["SignInCode"];
             };
         };
         responses: {
@@ -17100,15 +16362,6 @@ export interface operations {
                     "application/json": components["schemas"]["Me"];
                 };
             };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
             /** @description Not signed in */
             401: {
                 headers: {
@@ -17127,8 +16380,55 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Conflict */
-            409: {
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sign_in_code_resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInCodeSent"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17169,22 +16469,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description Password right; a two-factor step comes next (no session yet). Sets the __Host-empire_2fa cookie (HttpOnly, SameSite=Strict, 5 minutes). */
+            /** @description Password right; a 6-digit code was emailed to the account (no session yet). Sets the __Host-empire_2fa cookie (HttpOnly, SameSite=Strict, 10 minutes). */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TwoFactorChallenge"];
+                    "application/json": components["schemas"]["SignInCodeSent"];
                 };
             };
             /** @description Not signed in */

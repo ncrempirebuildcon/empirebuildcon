@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from conftest import GOOD_PASSWORD, make_user, new_client, sign_in
+from conftest import GOOD_PASSWORD, make_user, new_client, sent_code, sign_in
 from empire_api.platform.models import AuditLog
 from empire_api.timeutil import utcnow
 from empire_api.users.models import User, UserSession
@@ -19,12 +19,13 @@ from empire_api.users.sessions import COOKIE_NAME
 
 def test_login_sets_a_host_only_secure_cookie(client: TestClient) -> None:
     user = make_user("sales")
-    response = client.post(
+    password_step = client.post(
         "/api/v1/auth/login", json={"email": user.email, "password": GOOD_PASSWORD}
     )
+    assert password_step.status_code == 202  # D-063: the emailed code comes first
+    response = client.post("/api/v1/auth/code", json={"code": sent_code(user.id)})
     assert response.status_code == 200
-    cookie = response.headers["set-cookie"]
-    assert cookie.startswith(f"{COOKIE_NAME}=")
+    cookie = next(c for c in response.headers.get_list("set-cookie") if c.startswith(COOKIE_NAME))
     for flag in ("HttpOnly", "Secure", "Path=/", "SameSite=lax"):
         assert flag.lower() in cookie.lower()
     assert "domain=" not in cookie.lower()
@@ -48,7 +49,8 @@ def test_email_is_case_insensitive(client: TestClient) -> None:
     response = client.post(
         "/api/v1/auth/login", json={"email": "MIXED@example.COM", "password": GOOD_PASSWORD}
     )
-    assert response.status_code == 200
+    assert response.status_code == 202
+    assert response.json()["email"] == "mixed@example.com"
 
 
 def test_wrong_password_and_unknown_email_look_the_same(client: TestClient) -> None:
@@ -116,7 +118,7 @@ def test_unlock_lets_the_person_sign_in_again(app: FastAPI, client: TestClient) 
     response = client.post(
         "/api/v1/auth/login", json={"email": user.email, "password": GOOD_PASSWORD}
     )
-    assert response.status_code == 200
+    assert response.status_code == 202
 
 
 def test_success_clears_the_failure_count(client: TestClient) -> None:
@@ -167,19 +169,20 @@ def test_each_login_gets_a_new_session_id(client: TestClient, db: Session) -> No
     assert count == 2
 
 
-def test_idle_sessions_expire_after_8_hours(client: TestClient, db: Session) -> None:
+def test_quiet_sessions_carry_on_within_their_24_hours(client: TestClient, db: Session) -> None:
+    """D-063: no idle limit any more (it was 8 hours); only the 24 hours from sign-in count."""
     user = make_user("sales")
     sign_in(client, user)
     db.execute(
         update(UserSession)
         .where(UserSession.user_id == user.id)
-        .values(last_seen_at=utcnow() - timedelta(hours=8, minutes=1))
+        .values(last_seen_at=utcnow() - timedelta(hours=20))
     )
     db.commit()
-    assert client.get("/api/v1/auth/me").status_code == 401
+    assert client.get("/api/v1/auth/me").status_code == 200
 
 
-def test_sessions_end_after_7_days_whatever_activity(client: TestClient, db: Session) -> None:
+def test_sessions_end_after_24_hours_whatever_activity(client: TestClient, db: Session) -> None:
     user = make_user("sales")
     sign_in(client, user)
     db.execute(

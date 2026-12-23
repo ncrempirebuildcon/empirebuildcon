@@ -44,7 +44,7 @@ from empire_api.projects import routes_catalogue, routes_children
 from empire_api.public import routes as public_routes
 from empire_api.seo import routes as seo_routes
 from empire_api.site_settings import routes as settings_routes
-from empire_api.users import routes_admin, routes_auth, routes_two_factor
+from empire_api.users import routes_admin, routes_auth
 
 _DESCRIPTION = (
     "Empire website and CMS API. The browser calls `/api/*` on the site and Next.js forwards "
@@ -86,7 +86,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (
         health.router,
         routes_auth.router,
-        routes_two_factor.router,
         routes_admin.router,
         settings_routes.router,
         project_routes.router,

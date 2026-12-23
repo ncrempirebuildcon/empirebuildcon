@@ -3,8 +3,8 @@
 Each test names the finding it guards: edge-only access and trusted client IPs, lockout that
 can't be raced, can't lock the owner out from another network and can't reveal accounts,
 no secrets in error reports, 500s that keep their headers, single-use reset links, a usable
-super-admin, masked phones in the audit log, markers that always enforce, and the two-factor
-switch reserved for super-admins.
+super-admin, masked phones in the audit log, and markers that always enforce. (Finding 10, the
+two-factor switch reserved for super-admins, went with the switch in D-063.)
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ def test_a_stranger_cannot_lock_the_owner_out(edge_app: FastAPI) -> None:
         assert login(attacker, owner.email, "wrong password!") == 401
     assert login(attacker, owner.email, GOOD_PASSWORD) == 429
     # The owner, on another network, still gets in.
-    assert login(edge_client(edge_app, "198.51.100.20"), owner.email, GOOD_PASSWORD) == 200
+    assert login(edge_client(edge_app, "198.51.100.20"), owner.email, GOOD_PASSWORD) == 202
 
 
 def test_unknown_and_real_emails_answer_the_same(edge_app: FastAPI) -> None:
@@ -255,13 +255,3 @@ def test_staff_marker_enforces_even_without_a_parameter() -> None:
         assert c.get("/api/v1/admin/test-marker").status_code == 401
         sales = sign_in(c, make_user("sales"))
         assert sales and c.get("/api/v1/admin/test-marker").status_code == 403
-
-
-# --- 10. Only a super-admin can change two-factor ----------------------------------------------
-
-
-def test_admin_cannot_switch_two_factor(app: FastAPI) -> None:
-    c = new_client(app)
-    admin = sign_in(c, make_user("admin"))
-    r = c.patch("/api/v1/admin/flags/admin_2fa", json={"enabled": False}, headers=admin.headers())
-    assert r.status_code == 403

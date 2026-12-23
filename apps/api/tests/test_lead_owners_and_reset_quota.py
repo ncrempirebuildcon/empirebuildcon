@@ -24,7 +24,7 @@ from empire_api.site_settings.models import Setting
 from empire_api.users import passwords
 from empire_api.users.models import User
 from leads_support import LEADS, enquiry, lead_by_reference, lead_id, submit_ok
-from two_factor_support import mail_to
+from mail_support import mail_to
 
 SETTINGS = "/api/v1/admin/settings"
 

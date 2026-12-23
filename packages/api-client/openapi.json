@@ -5914,11 +5914,6 @@
       },
       "Me": {
         "properties": {
-          "can_use_two_factor": {
-            "description": "This role may turn two-factor on (admin and super-admin).",
-            "title": "Can Use Two Factor",
-            "type": "boolean"
-          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -6001,18 +5996,6 @@
             ],
             "title": "Phone"
           },
-          "recovery_codes_left": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Unused recovery codes; null when two-factor is off.",
-            "title": "Recovery Codes Left"
-          },
           "role": {
             "enum": [
               "super_admin",
@@ -6034,16 +6017,6 @@
             ],
             "title": "Status",
             "type": "string"
-          },
-          "two_factor_enabled": {
-            "description": "Two-factor sign-in is set up and confirmed with a code.",
-            "title": "Two Factor Enabled",
-            "type": "boolean"
-          },
-          "two_factor_required": {
-            "description": "The admin_2fa flag is on and this role must use two-factor.",
-            "title": "Two Factor Required",
-            "type": "boolean"
           }
         },
         "required": [
@@ -6054,12 +6027,8 @@
           "is_active",
           "created_at",
           "status",
-          "two_factor_enabled",
           "permissions",
-          "csrf_token",
-          "can_use_two_factor",
-          "two_factor_required",
-          "recovery_codes_left"
+          "csrf_token"
         ],
         "title": "Me",
         "type": "object"
@@ -7863,22 +7832,6 @@
           "new_password"
         ],
         "title": "PasswordChange",
-        "type": "object"
-      },
-      "PasswordConfirm": {
-        "additionalProperties": false,
-        "properties": {
-          "current_password": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Current Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "current_password"
-        ],
-        "title": "PasswordConfirm",
         "type": "object"
       },
       "PasswordForgot": {
@@ -12407,23 +12360,6 @@
         "title": "PublicTracking",
         "type": "object"
       },
-      "RecoveryCodes": {
-        "description": "Shown once. SECURITY: never stored in plain text; only keyed hashes are kept.",
-        "properties": {
-          "recovery_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Recovery Codes",
-            "type": "array"
-          }
-        },
-        "required": [
-          "recovery_codes"
-        ],
-        "title": "RecoveryCodes",
-        "type": "object"
-      },
       "Redirect": {
         "properties": {
           "created_at": {
@@ -13319,6 +13255,56 @@
           "integrations"
         ],
         "title": "SettingsOverview",
+        "type": "object"
+      },
+      "SignInCode": {
+        "additionalProperties": false,
+        "description": "The 6-digit code from the sign-in email.",
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "SignInCode",
+        "type": "object"
+      },
+      "SignInCodeSent": {
+        "description": "202 from `login` (and `code/resend`): the password was right and a 6-digit code is on its\nway to the account's email (no session yet). The `__Host-empire_2fa` cookie (HttpOnly,\n10 minutes) carries the sign-in; POST /auth/code with the code finishes it.",
+        "properties": {
+          "email": {
+            "description": "Where the code was sent: the account's own address.",
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_in_seconds": {
+            "description": "How long the code and this sign-in stay open.",
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "resend_after_seconds": {
+            "description": "Wait this long before asking for a new code.",
+            "title": "Resend After Seconds",
+            "type": "integer"
+          },
+          "status": {
+            "const": "code_sent",
+            "default": "code_sent",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "email",
+          "expires_in_seconds",
+          "resend_after_seconds"
+        ],
+        "title": "SignInCodeSent",
         "type": "object"
       },
       "SiteVisit": {
@@ -15031,195 +15017,6 @@
         "title": "Translations",
         "type": "object"
       },
-      "TwoFactorChallenge": {
-        "description": "202 from `login`: the password was right, but there is a second step (no session yet).\nThe `__Host-empire_2fa` cookie (HttpOnly, 5 minutes) carries the challenge.",
-        "properties": {
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "expires_in_seconds": {
-            "title": "Expires In Seconds",
-            "type": "integer"
-          },
-          "status": {
-            "const": "two_factor_required",
-            "default": "two_factor_required",
-            "title": "Status",
-            "type": "string"
-          },
-          "step": {
-            "description": "verify: enter a code (POST /auth/2fa/verify). setup: two-factor must be set up now (POST /auth/2fa/enrol, then /auth/2fa/enrol/confirm).",
-            "enum": [
-              "verify",
-              "setup"
-            ],
-            "title": "Step",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "step",
-          "email",
-          "expires_in_seconds"
-        ],
-        "title": "TwoFactorChallenge",
-        "type": "object"
-      },
-      "TwoFactorCode": {
-        "additionalProperties": false,
-        "description": "A 6-digit code from the authenticator app.",
-        "properties": {
-          "code": {
-            "maxLength": 12,
-            "minLength": 6,
-            "title": "Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code"
-        ],
-        "title": "TwoFactorCode",
-        "type": "object"
-      },
-      "TwoFactorDisable": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "anyOf": [
-              {
-                "maxLength": 12,
-                "minLength": 6,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
-          },
-          "current_password": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Current Password",
-            "type": "string"
-          },
-          "recovery_code": {
-            "anyOf": [
-              {
-                "maxLength": 20,
-                "minLength": 10,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recovery Code"
-          }
-        },
-        "required": [
-          "current_password"
-        ],
-        "title": "TwoFactorDisable",
-        "type": "object"
-      },
-      "TwoFactorEnrolled": {
-        "description": "The forced set-up at sign-in is done: recovery codes (shown once) and the session.",
-        "properties": {
-          "me": {
-            "$ref": "#/components/schemas/Me"
-          },
-          "recovery_codes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Recovery Codes",
-            "type": "array"
-          }
-        },
-        "required": [
-          "recovery_codes",
-          "me"
-        ],
-        "title": "TwoFactorEnrolled",
-        "type": "object"
-      },
-      "TwoFactorProof": {
-        "additionalProperties": false,
-        "description": "Exactly one: a code from the app, or one of the recovery codes.",
-        "properties": {
-          "code": {
-            "anyOf": [
-              {
-                "maxLength": 12,
-                "minLength": 6,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Code"
-          },
-          "recovery_code": {
-            "anyOf": [
-              {
-                "maxLength": 20,
-                "minLength": 10,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recovery Code"
-          }
-        },
-        "title": "TwoFactorProof",
-        "type": "object"
-      },
-      "TwoFactorSetup": {
-        "description": "Shown once while setting two-factor up. SECURITY: holds the secret; never cached.",
-        "properties": {
-          "digits": {
-            "default": 6,
-            "title": "Digits",
-            "type": "integer"
-          },
-          "otpauth_uri": {
-            "description": "otpauth://totp/… for apps that open links",
-            "title": "Otpauth Uri",
-            "type": "string"
-          },
-          "period_seconds": {
-            "default": 30,
-            "title": "Period Seconds",
-            "type": "integer"
-          },
-          "qr_svg_data_url": {
-            "description": "data:image/svg+xml QR code of otpauth_uri",
-            "title": "Qr Svg Data Url",
-            "type": "string"
-          },
-          "secret": {
-            "description": "The key to type into the app, in groups of four",
-            "title": "Secret",
-            "type": "string"
-          }
-        },
-        "required": [
-          "otpauth_uri",
-          "secret",
-          "qr_svg_data_url",
-          "digits",
-          "period_seconds"
-        ],
-        "title": "TwoFactorSetup",
-        "type": "object"
-      },
       "UploadConfirm": {
         "additionalProperties": false,
         "properties": {
@@ -15395,7 +15192,7 @@
         "type": "object"
       },
       "User": {
-        "description": "`User` in the design contract, plus status and two-factor (part 5).",
+        "description": "`User` in the design contract, plus status (part 5).",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -15489,11 +15286,6 @@
             ],
             "title": "Status",
             "type": "string"
-          },
-          "two_factor_enabled": {
-            "description": "Two-factor sign-in is set up and confirmed with a code.",
-            "title": "Two Factor Enabled",
-            "type": "boolean"
           }
         },
         "required": [
@@ -15503,8 +15295,7 @@
           "role",
           "is_active",
           "created_at",
-          "status",
-          "two_factor_enabled"
+          "status"
         ],
         "title": "User",
         "type": "object"
@@ -18045,7 +17836,7 @@
     },
     "/api/v1/admin/flags/{key}": {
       "patch": {
-        "description": "Switch a feature on or off. Locked features (not built yet) answer 409. `admin_2fa`:\nsuper-admins only (403), and switching it on needs your own two-factor on (409); switching\nit on signs out every admin and super-admin without two-factor (audited), so they set it up\nat their next sign-in.",
+        "description": "Switch a feature on or off. Locked features (not built yet) answer 409; super-admin-only\nfeatures answer 403 to anyone else.",
         "operationId": "set_flag",
         "parameters": [
           {
@@ -28806,90 +28597,6 @@
         "x-permission": "users.manage"
       }
     },
-    "/api/v1/admin/users/{id}/reset-2fa": {
-      "post": {
-        "description": "Audited, and the person gets a security email. With the admin_2fa flag on, their next\nsign-in asks them to set it up again. Not for your own account (409): My account turns it\noff with your password and a code, which this route doesn't ask for.",
-        "operationId": "reset_user_two_factor",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": [],
-            "csrfHeader": []
-          }
-        ],
-        "summary": "Remove someone's two-factor (lost phone); signs them out everywhere",
-        "tags": [
-          "Users"
-        ],
-        "x-permission": "users.manage"
-      }
-    },
     "/api/v1/admin/users/{id}/revoke-sessions": {
       "post": {
         "operationId": "revoke_user_sessions",
@@ -29206,584 +28913,15 @@
         "x-rate-limit": "12 messages per 10 minutes per address"
       }
     },
-    "/api/v1/auth/2fa/disable": {
+    "/api/v1/auth/code": {
       "post": {
-        "operationId": "two_factor_disable",
+        "description": "Completes the sign-in started by `login`'s 202: sets the session cookie (24 hours) and\nclears the challenge cookie. In production every other session of the account ends (one\ndevice at a time). A wrong code answers 401; the 5th ends the sign-in.",
+        "operationId": "sign_in_code",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TwoFactorDisable"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too many requests"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": [],
-            "csrfHeader": []
-          }
-        ],
-        "summary": "Turn two-factor off (password and a code or recovery code)",
-        "tags": [
-          "Auth"
-        ],
-        "x-auth": "signed_in"
-      }
-    },
-    "/api/v1/auth/2fa/enrol": {
-      "post": {
-        "description": "For `login`'s 202 with `step: setup` (the admin_2fa flag is on and this admin has no\ntwo-factor yet). Each call makes a new key; only the newest one can be confirmed.",
-        "operationId": "two_factor_enrol_start",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwoFactorSetup"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too many requests"
-          }
-        },
-        "security": [],
-        "summary": "Forced set-up at sign-in, part 1: the key and QR code",
-        "tags": [
-          "Auth"
-        ],
-        "x-cookie": "__Host-empire_2fa",
-        "x-public": true,
-        "x-rate-limit": "Counts toward the sign-in lockout: 5 passwords or codes per account and network per 15 minutes (429 after), and 20 codes per account per hour across networks."
-      }
-    },
-    "/api/v1/auth/2fa/enrol/confirm": {
-      "post": {
-        "description": "A right code turns two-factor on, starts the session (cookie) and returns the ten\nrecovery codes, shown only this once.",
-        "operationId": "two_factor_enrol_confirm",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorCode"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwoFactorEnrolled"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too many requests"
-          }
-        },
-        "security": [],
-        "summary": "Forced set-up at sign-in, part 2: confirm a code, get recovery codes, sign in",
-        "tags": [
-          "Auth"
-        ],
-        "x-cookie": "__Host-empire_2fa",
-        "x-public": true,
-        "x-rate-limit": "Counts toward the sign-in lockout: 5 passwords or codes per account and network per 15 minutes (429 after), and 20 codes per account per hour across networks."
-      }
-    },
-    "/api/v1/auth/2fa/recovery-codes": {
-      "post": {
-        "operationId": "two_factor_recovery_codes",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorProof"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecoveryCodes"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too many requests"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": [],
-            "csrfHeader": []
-          }
-        ],
-        "summary": "New recovery codes (a code or recovery code); the old ones stop working",
-        "tags": [
-          "Auth"
-        ],
-        "x-auth": "signed_in"
-      }
-    },
-    "/api/v1/auth/2fa/setup": {
-      "post": {
-        "description": "Admins and super-admins only (403 otherwise); 409 when it is already on.",
-        "operationId": "two_factor_setup_start",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordConfirm"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwoFactorSetup"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too many requests"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": [],
-            "csrfHeader": []
-          }
-        ],
-        "summary": "Turn two-factor on, part 1 (needs your password)",
-        "tags": [
-          "Auth"
-        ],
-        "x-auth": "signed_in"
-      }
-    },
-    "/api/v1/auth/2fa/setup/confirm": {
-      "post": {
-        "description": "Other sessions of this account are signed out. The codes are shown only this once.",
-        "operationId": "two_factor_setup_confirm",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorCode"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecoveryCodes"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not signed in"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Invalid input"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too many requests"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": [],
-            "csrfHeader": []
-          }
-        ],
-        "summary": "Turn two-factor on, part 2: confirm a code, get recovery codes",
-        "tags": [
-          "Auth"
-        ],
-        "x-auth": "signed_in"
-      }
-    },
-    "/api/v1/auth/2fa/verify": {
-      "post": {
-        "description": "Completes the sign-in started by `login`'s 202 (`step: verify`): sets the session cookie\nand clears the challenge cookie. A wrong code answers 401 and counts toward the lockout.",
-        "operationId": "two_factor_verify",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwoFactorProof"
+                "$ref": "#/components/schemas/SignInCode"
               }
             }
           },
@@ -29800,16 +28938,6 @@
             },
             "description": "Successful Response"
           },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad request"
-          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -29829,16 +28957,6 @@
               }
             },
             "description": "Not allowed"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -29862,18 +28980,84 @@
           }
         },
         "security": [],
-        "summary": "Sign-in step 2: a code from the app, or a recovery code",
+        "summary": "Sign-in step 2: the 6-digit code from the email",
         "tags": [
           "Auth"
         ],
         "x-cookie": "__Host-empire_2fa",
         "x-public": true,
-        "x-rate-limit": "Counts toward the sign-in lockout: 5 passwords or codes per account and network per 15 minutes (429 after), and 20 codes per account per hour across networks."
+        "x-rate-limit": "5 tries per sign-in (then it ends), and 20 codes per account per hour across networks (429 after). A new code at most once a minute, 3 times per sign-in."
+      }
+    },
+    "/api/v1/auth/code/resend": {
+      "post": {
+        "description": "At most once a minute and 3 times per sign-in (429 otherwise).",
+        "operationId": "sign_in_code_resend",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCodeSent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not allowed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too many requests"
+          }
+        },
+        "security": [],
+        "summary": "Email a new sign-in code (the old one stops working)",
+        "tags": [
+          "Auth"
+        ],
+        "x-cookie": "__Host-empire_2fa",
+        "x-public": true,
+        "x-rate-limit": "5 tries per sign-in (then it ends), and 20 codes per account per hour across networks (429 after). A new code at most once a minute, 3 times per sign-in."
       }
     },
     "/api/v1/auth/login": {
       "post": {
-        "description": "Sign in. 5 failed attempts (passwords or codes) lock the account for 15 minutes on that\nnetwork. With two-factor, a right password answers 202 and the session starts only after\nthe code (POST /auth/2fa/verify) or the forced set-up (/auth/2fa/enrol…).",
+        "description": "Sign in, step 1. 5 failed passwords lock the account for 15 minutes on that network. A\nright password emails a code; the session starts only after it (POST /auth/code).",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -29886,25 +29070,15 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Me"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
           "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TwoFactorChallenge"
+                  "$ref": "#/components/schemas/SignInCodeSent"
                 }
               }
             },
-            "description": "Password right; a two-factor step comes next (no session yet). Sets the __Host-empire_2fa cookie (HttpOnly, SameSite=Strict, 5 minutes)."
+            "description": "Password right; a 6-digit code was emailed to the account (no session yet). Sets the __Host-empire_2fa cookie (HttpOnly, SameSite=Strict, 10 minutes)."
           },
           "401": {
             "content": {
@@ -30019,7 +29193,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "description": "Current user, permissions, two-factor state and CSRF token.",
+        "description": "Current user, permissions and CSRF token.",
         "operationId": "me",
         "responses": {
           "200": {

@@ -1,27 +1,29 @@
-"""Sign-in lockout and limits: counting every password and two-factor attempt per account AND
-network before checking it (D-027, SECURITY.md §1).
+"""Sign-in lockout and limits: counting every password attempt per account AND network, and every
+sign-in code per account, before checking it (D-027, D-063, SECURITY.md §1).
 
-Collaborators: users/sign_in.py (password step, two-factor step, forced set-up),
-users/two_factor.py (My account's set-up, turn off, new recovery codes), users/service.py
+Collaborators: users/sign_in.py (the password step and the emailed-code step), users/service.py
 (unlock, password reset clear the counters).
-Implements: D-027 "Lockout", extended in Phase 4 part 5 to the two-factor step.
+Implements: D-027 "Lockout"; D-063 for the emailed code.
 
 How it works:
   1. Per network: 10 password attempts per 15 minutes across all accounts (`guard_network`).
-  2. Per account AND network: every attempt (password, two-factor code or recovery code) is
-     counted with one atomic UPSERT BEFORE it is checked; the 6th within the 15-minute window
-     gets 429 until the window ends (`guard_attempt`).
+  2. Per account AND network: every password attempt is counted with one atomic UPSERT BEFORE
+     it is checked; the 6th within the 15-minute window gets 429 until the window ends
+     (`guard_attempt`).
   3. The 5th failure notes a lock on the account (`note_failure`): an audit row, `locked_until`
      for the CMS, and a `user.locked` event (the security email).
   4. Only a COMPLETED sign-in (the session exists) clears the account/network counter. A correct
-     password that still needs a code does not, otherwise "password, 4 wrong codes, password,
-     4 wrong codes…" would give unlimited guesses at the code.
-  5. Two-factor codes also have a per-account cap across all networks (`guard_code_rate`):
-     20 per hour. WHY: per-network counting alone lets someone who already has the password
-     spread code guesses over many networks; only someone with the password can reach this cap.
+     password that still needs a code does not, so "password, 5 wrong codes, password, …" is
+     held to 5 passwords per 15 minutes.
+  5. Sign-in codes are counted per sign-in (5 tries, users/sign_in.py) and per account across
+     all networks (`guard_code_rate`): 20 per hour. WHY not on the counter of step 2 (D-063): a
+     person who mistyped the password 4 times and then got it right must still be able to enter
+     the emailed code; the code changes with every sign-in, so 20 guesses an hour at a
+     one-in-a-million code is the bound that matters.
 
 SECURITY (why this shape):
-  - INVARIANT: at most 5 checks (password or code) per account, per network, per 15 minutes.
+  - INVARIANT: at most 5 password checks per account, per network, per 15 minutes, and at most
+    20 code checks per account per hour.
   - Counting before checking means parallel requests can't squeeze in extra guesses.
   - A stranger can't lock the owner out from another network: only the stranger's network is
     blocked. Unknown emails go through the same counting and get the same answers.
@@ -47,7 +49,7 @@ LOCK_WINDOW_SECONDS: Final = 15 * 60
 NETWORK_LIMIT: Final = 10
 CODE_LIMIT_PER_HOUR: Final = 20
 LOCKED_MESSAGE: Final = "Too many attempts. Try again in 15 minutes."
-CODE_CAP_MESSAGE: Final = "Too many two-factor codes were tried. Try again in about an hour."
+CODE_CAP_MESSAGE: Final = "Too many sign-in codes were tried. Try again in about an hour."
 NETWORK_MESSAGE: Final = "Too many sign-in attempts from this network. Try again in 15 minutes."
 
 
@@ -86,7 +88,7 @@ def _code_cap_key(user_id: uuid.UUID) -> str:
 
 
 def guard_code_rate(user: User) -> None:
-    """Step 5: two-factor codes per account across all networks (an hour's window, so its
+    """Step 5: sign-in codes per account across all networks (an hour's window, so its
     message says an hour, matching Retry-After; part 5 review L6)."""
     result = rate_limit.hit(_code_cap_key(user.id), limit=CODE_LIMIT_PER_HOUR, window_seconds=3600)
     if not result.allowed:
@@ -116,7 +118,7 @@ def clear(email: str, ip_key: str) -> None:
 
 def clear_every_network(email: str, user_id: uuid.UUID | None = None) -> None:
     """Unlock and password reset: forget this account's counters on every network, and its
-    two-factor code cap when the account is given (part 5 review L6: otherwise the person's
+    sign-in code cap when the account is given (part 5 review L6: otherwise the person's
     right code could still get 429 for up to an hour after the super-admin unlocked them)."""
     rate_limit.clear_prefix(attempt_key(email, ""))
     if user_id is not None:

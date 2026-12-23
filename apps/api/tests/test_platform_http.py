@@ -158,7 +158,7 @@ def test_spec_describes_errors_as_problem_json(app: FastAPI) -> None:
     assert "HTTPValidationError" not in spec["components"]["schemas"]
     login = spec["paths"]["/api/v1/auth/login"]["post"]["responses"]
     assert set(login["422"]["content"]) == {"application/problem+json"}
-    assert set(login["200"]["content"]) == {"application/json"}
+    assert set(login["202"]["content"]) == {"application/json"}
 
 
 def test_openapi_has_no_dangling_refs(client: TestClient) -> None:

@@ -4,27 +4,22 @@
  * its key, the API's description, and a switch that saves at once (`PATCH /admin/flags/{key}`,
  * audited). Flags for features not built yet show "Off · not built yet" and can't be switched.
  *
- * SECURITY (SECURITY.md §1, D-027): only the super-admin can switch `admin_2fa`, and turning it
- * on is refused unless that super-admin has two-factor on themselves, so nobody can lock every
- * admin out. The API says per flag, for this viewer, whether it can be switched and why not
- * (`can_switch`, `cannot_switch_reason`); the switch shows that before anyone tries, and the
- * API enforces it on the PATCH.
+ * SECURITY (SECURITY.md §2): the API says per flag, for this viewer, whether it can be switched
+ * and why not (`can_switch`, `cannot_switch_reason`); the switch shows that before anyone tries,
+ * and the API enforces it on the PATCH. (D-063 removed `admin_2fa`: every sign-in now needs an
+ * emailed code.)
  */
-import Link from "next/link";
 import { useState } from "react";
 import { Alert, Switch } from "@empire/ui";
 import { api, call, type Schema } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { problemMessage } from "@/lib/problems";
-import { ACCOUNT_PATH } from "@/lib/routes";
 import { ErrorPanel, LoadingPanel } from "@/components/admin/states";
 import { useLoad } from "@/components/admin/useLoad";
-import { useAdminSession } from "../session-context";
 
 type Flag = Schema<"FeatureFlag">;
 
 export function FlagsSection() {
-  const { me } = useAdminSession();
   const load = useLoad("settings:flags", () => call(api.GET("/api/v1/admin/flags")));
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -93,16 +88,6 @@ export function FlagsSection() {
                 {blocker && !flag.is_locked ? (
                   <span id={reasonId} className="text-caption text-body">
                     {blocker}
-                    {flag.key === "admin_2fa" &&
-                    me.role === "super_admin" &&
-                    !me.two_factor_enabled ? (
-                      <>
-                        {" "}
-                        <Link href={ACCOUNT_PATH} className="font-bold underline">
-                          Open My account
-                        </Link>
-                      </>
-                    ) : null}
                   </span>
                 ) : null}
                 {flag.updated_by && flag.updated_at ? (

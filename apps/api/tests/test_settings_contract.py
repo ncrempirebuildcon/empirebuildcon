@@ -1,6 +1,7 @@
 """The Auth, Settings and Users operations keep the design contract (handbook/api/openapi-v1.yaml,
 D-020): same method, path, operationId and x-permission, every contract field present, enums and
-filters only widened. Additions and the one deviation are listed here (Phase 4 part 5 report)."""
+filters only widened. Additions and the one deviation are listed here (Phase 4 part 5 report;
+D-063 replaced the two-factor additions with the emailed sign-in code)."""
 
 from __future__ import annotations
 
@@ -12,14 +13,8 @@ from test_leads_contract import _design, _enum, _fields
 
 TAGS = {"Auth", "Settings", "Users"}
 ADDED_OPERATIONS = {
-    ("post", "/api/v1/auth/2fa/verify"): ("two_factor_verify", None),
-    ("post", "/api/v1/auth/2fa/enrol"): ("two_factor_enrol_start", None),
-    ("post", "/api/v1/auth/2fa/enrol/confirm"): ("two_factor_enrol_confirm", None),
-    ("post", "/api/v1/auth/2fa/setup"): ("two_factor_setup_start", None),
-    ("post", "/api/v1/auth/2fa/setup/confirm"): ("two_factor_setup_confirm", None),
-    ("post", "/api/v1/auth/2fa/disable"): ("two_factor_disable", None),
-    ("post", "/api/v1/auth/2fa/recovery-codes"): ("two_factor_recovery_codes", None),
-    ("post", "/api/v1/admin/users/{id}/reset-2fa"): ("reset_user_two_factor", "users.manage"),
+    ("post", "/api/v1/auth/code"): ("sign_in_code", None),
+    ("post", "/api/v1/auth/code/resend"): ("sign_in_code_resend", None),
     ("get", "/api/v1/admin/permissions"): ("list_permissions", "users.manage"),
     ("get", "/api/v1/admin/consent-texts/current"): ("consent_text_kinds", "settings.read"),
 }
@@ -103,27 +98,21 @@ def test_the_audit_log_keeps_the_contract_filters(app: FastAPI) -> None:
     assert {"system", "action_prefix"} <= live
 
 
-def test_login_documents_the_two_factor_answer(app: FastAPI) -> None:
+def test_login_documents_the_code_answer(app: FastAPI) -> None:
+    """D-063: a right password always answers 202 (a code was emailed), never 200."""
     responses = app.openapi()["paths"]["/api/v1/auth/login"]["post"]["responses"]
-    assert responses["200"]["content"]["application/json"]["schema"]["$ref"].endswith("/Me")
+    assert "200" not in responses
     assert responses["202"]["content"]["application/json"]["schema"]["$ref"].endswith(
-        "/TwoFactorChallenge"
+        "/SignInCodeSent"
     )
+    code = app.openapi()["paths"]["/api/v1/auth/code"]["post"]["responses"]
+    assert code["200"]["content"]["application/json"]["schema"]["$ref"].endswith("/Me")
 
 
 def test_second_step_routes_are_public_and_rate_limited(app: FastAPI) -> None:
     paths = app.openapi()["paths"]
-    for path in (
-        "/api/v1/auth/2fa/verify",
-        "/api/v1/auth/2fa/enrol",
-        "/api/v1/auth/2fa/enrol/confirm",
-    ):
+    for path in ("/api/v1/auth/code", "/api/v1/auth/code/resend"):
         operation = paths[path]["post"]
         assert operation["x-public"] is True and operation["security"] == []
-        assert "5 passwords or codes" in operation["x-rate-limit"]
-    for path in (
-        "/api/v1/auth/2fa/setup",
-        "/api/v1/auth/2fa/disable",
-        "/api/v1/auth/2fa/recovery-codes",
-    ):
-        assert paths[path]["post"]["x-auth"] == "signed_in"
+        assert "20 codes per account per hour" in operation["x-rate-limit"]
+    assert not [p for p in paths if p.startswith("/api/v1/auth/2fa")]

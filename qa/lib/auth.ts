@@ -1,6 +1,6 @@
 /**
  * Helpers for CMS journeys: sign in as the throwaway super-admin (or the sales user) from
- * global-setup.ts, call the API as that user (with the session cookie and CSRF token, exactly like
+ * global-setup.ts (password, then the code from the API's development mailbox, D-063), call the API as that user (with the session cookie and CSRF token, exactly like
  * the CMS does), upload a file the same way, and run axe.
  *
  * CMS specs reuse signed-in sessions (`CMS_STATE` for the super-admin, `SALES_STATE` for the sales
@@ -15,6 +15,7 @@ import { dirname, resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type APIResponse, type Page } from "@playwright/test";
 import { AUTH_FILE, SALES_AUTH_FILE } from "../global-setup";
+import { latestMail, newestMailId, signInCode } from "./mail";
 
 /** Saved browser state (session cookie) of the signed-in throwaway super-admin. */
 export const CMS_STATE = resolve(dirname(AUTH_FILE), "cms-state.json");
@@ -36,12 +37,40 @@ export function salesUser(): E2EUser {
   return JSON.parse(readFileSync(SALES_AUTH_FILE, "utf8")) as E2EUser;
 }
 
+/**
+ * The password step of the real form: fills it in and waits for "Check your email" (D-063).
+ * Returns the id of the newest sign-in code email to `email` from BEFORE this sign-in, so the
+ * caller can wait for the new one (`enterEmailedCode`).
+ */
+export async function submitPassword(
+  page: Page,
+  email: string,
+  password: string,
+): Promise<string | undefined> {
+  const before = await newestMailId(page.request, email, "sign_in_code");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+  return before;
+}
+
+/** Step 2: reads the new code from the development mailbox and enters it, like a person would. */
+export async function enterEmailedCode(
+  page: Page,
+  email: string,
+  before: string | undefined,
+): Promise<void> {
+  const mail = await latestMail(page.request, email, { template: "sign_in_code", after: before });
+  await page.getByLabel("6-digit code").fill(signInCode(mail));
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+}
+
 /** Signs in through the real form (the super-admin by default) and waits for the dashboard. */
 export async function signIn(page: Page, user: E2EUser = e2eUser()): Promise<void> {
   await page.goto("/admin/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  const before = await submitPassword(page, user.email, user.password);
+  await enterEmailedCode(page, user.email, before);
   await expect(page).toHaveURL(/\/admin$/);
 }
 

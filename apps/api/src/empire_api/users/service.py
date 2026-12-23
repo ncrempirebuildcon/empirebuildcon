@@ -2,8 +2,8 @@
 
 Collaborators: users/sessions.py (session rows, tokens), users/passwords.py (hashing, policy),
 users/lockout.py (sign-in counters), platform/audit.py, platform/outbox.py,
-platform/rate_limit.py. Signing in itself lives in users/sign_in.py, two-factor in
-users/two_factor.py.
+platform/rate_limit.py. Signing in itself (password, then the emailed code) lives in
+users/sign_in.py.
 Implements: D-009 and SECURITY.md §1; ARCHITECTURE §11 (audit on login and permission changes).
 
 INVARIANT: every function that changes data records an audit row in the same transaction and
@@ -27,7 +27,7 @@ from empire_api.logs import mask_phone
 from empire_api.platform import audit, outbox, rate_limit
 from empire_api.platform.crypto import hash_ip, hash_token, network_key, new_token
 from empire_api.timeutil import utcnow
-from empire_api.users import lockout, passwords, two_factor
+from empire_api.users import lockout, passwords
 from empire_api.users.lockout import clear_every_network
 from empire_api.users.models import PasswordResetToken, User, UserSession
 from empire_api.users.sessions import revoke_sessions
@@ -509,48 +509,3 @@ def admin_send_reset(db: Session, user: User, actor_id: uuid.UUID, meta: Request
         ip=meta.ip,
     )
     db.commit()
-
-
-def admin_reset_two_factor(
-    db: Session, user: User, actor_id: uuid.UUID | None, meta: RequestMeta | None
-) -> None:
-    """Super-admin: remove someone's two-factor (lost phone) and sign them out everywhere.
-
-    They get a security email (`user.two_factor_reset`). With the `admin_2fa` flag on, their
-    next sign-in asks them to set it up again; otherwise they sign in with the password.
-    """
-    two_factor.admin_reset(db, user, actor_id, meta.ip if meta else None)
-    revoke_sessions(db, user.id)
-    db.commit()
-
-
-def sign_out_admins_without_two_factor(db: Session, actor_id: uuid.UUID, ip: str | None) -> int:
-    """`admin_2fa` was just switched on: sign out every admin and super-admin whose account has
-    no two-factor yet (never the person switching, who has it by rule), so their next sign-in
-    meets the forced set-up instead of a 7-day-old password-only session carrying on (part 5
-    review L1). One audit row per account signed out. Returns how many accounts. Caller commits.
-    """
-    accounts = db.scalars(
-        select(User).where(
-            User.is_active.is_(True),
-            User.role.in_(sorted(two_factor.TWO_FACTOR_ROLES)),
-            User.id != actor_id,
-        )
-    ).all()
-    signed_out = 0
-    for user in accounts:
-        if user.two_factor_enabled:
-            continue
-        count = revoke_sessions(db, user.id)
-        if count:
-            signed_out += 1
-            audit.record(
-                db,
-                action="user.sessions_revoked",
-                entity_type="user",
-                entity_id=user.id,
-                actor_id=actor_id,
-                ip=ip,
-                changes={"sessions": [count, 0], "reason": [None, "admin_2fa switched on"]},
-            )
-    return signed_out

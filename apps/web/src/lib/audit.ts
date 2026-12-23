@@ -68,6 +68,9 @@ const ACTION_WORDS: Record<string, string> = {
   "auth.login": "Signed in",
   "auth.logout": "Signed out",
   "auth.login_failed": "Sign-in failed",
+  "auth.sign_in_code_sent": "Sign-in code emailed",
+  "auth.sign_in_code_failed": "Sign-in code refused",
+  // Older rows, from before D-063 replaced the authenticator app with the emailed code.
   "auth.two_factor_failed": "Two-factor code refused",
   "auth.two_factor_requested": "Password right, code asked",
   "auth.password_check_failed": "Password check failed",

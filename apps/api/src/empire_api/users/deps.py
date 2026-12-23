@@ -25,7 +25,15 @@ from sqlalchemy.orm import Session
 from empire_api.db import get_db
 from empire_api.errors import ApiProblem
 from empire_api.users.roles import has_permission
-from empire_api.users.sessions import COOKIE_NAME, SessionInfo, csrf_matches, resolve_session
+from empire_api.users.sessions import (
+    COOKIE_NAME,
+    SIGNED_IN_ELSEWHERE,
+    SIGNED_IN_ELSEWHERE_MESSAGE,
+    SessionInfo,
+    csrf_matches,
+    resolve_session,
+    was_replaced,
+)
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -40,9 +48,16 @@ INTERNAL: dict[str, Any] = {
 
 
 def current_session(request: Request, db: Annotated[Session, Depends(get_db)]) -> SessionInfo:
-    """The signed-in staff member, or 401. Checks CSRF on unsafe methods."""
-    info = resolve_session(db, request.cookies.get(COOKIE_NAME))
+    """The signed-in staff member, or 401. Checks CSRF on unsafe methods.
+
+    A session ended by a sign-in on another device (production, D-063) answers 401 with the
+    SIGNED_IN_ELSEWHERE problem type, so the CMS can say why instead of a bare "sign in".
+    """
+    token = request.cookies.get(COOKIE_NAME)
+    info = resolve_session(db, token)
     if info is None:
+        if was_replaced(db, token):
+            raise ApiProblem(401, SIGNED_IN_ELSEWHERE_MESSAGE, type_=SIGNED_IN_ELSEWHERE)
         raise ApiProblem(401, "Please sign in to continue.")
     if request.method not in _SAFE_METHODS and not csrf_matches(
         info.session.id, request.headers.get("x-csrf-token")

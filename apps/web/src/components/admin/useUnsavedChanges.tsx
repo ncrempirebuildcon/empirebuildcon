@@ -41,7 +41,7 @@ export function useUnsavedChanges(dirty: boolean) {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
       if (!(anchor instanceof HTMLAnchorElement) || anchor.target === "_blank") return;
-      // WHY: a download (`<a download>`, e.g. recovery codes as a text file) and blob:, mailto:
+      // WHY: a download (`<a download>`, e.g. a lead export) and blob:, mailto:
       // or tel: links don't leave the page, so nothing typed is lost.
       if (anchor.hasAttribute("download")) return;
       const url = new URL(anchor.href, window.location.href);
