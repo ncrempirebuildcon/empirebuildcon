@@ -400,6 +400,38 @@ test("an admin archives the project", async ({ page }) => {
   await expect(row.getByText(cityName)).toBeVisible();
 });
 
+test("the list deletes a never-published draft and restores an archived project", async ({
+  page,
+}) => {
+  // D-064: one action per row. The project above was live once: Archive or Restore, never Delete.
+  await page.goto(`/admin/projects?q=${encodeURIComponent(projectName)}`);
+  const row = page.getByRole("row", { name: new RegExp(projectName) });
+  await row.getByRole("button", { name: `Restore ${projectName}` }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Restored as a draft." })).toBeVisible();
+  await expect(row.getByRole("button", { name: `Archive ${projectName}` })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  await page.goto(projectUrl);
+  await expect(page.getByRole("button", { name: "Archive project" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete draft" })).toHaveCount(0);
+  await expect(page.getByText(/It has been on the website, so it can't be deleted/)).toBeVisible();
+
+  const name = `E2E Throwaway ${runId()}`;
+  const created = await apiCall(page, "POST", "/api/v1/admin/projects", {
+    name,
+    status: "upcoming",
+  });
+  expect(created.status()).toBe(201);
+  await page.goto(`/admin/projects?q=${encodeURIComponent(name)}`);
+  await page.getByRole("button", { name: `Delete ${name}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this draft?" });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Delete project" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: `“${name}” was deleted.` }),
+  ).toBeVisible();
+  await expect(page.getByText("No projects match these filters.")).toBeVisible();
+});
+
 test("sample projects carry the SAMPLE badge and banner", async ({ page }) => {
   await page.goto("/admin/projects?q=sample-project");
   const row = page.getByRole("row", { name: /Sample — Project A/ });

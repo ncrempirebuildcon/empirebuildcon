@@ -1180,3 +1180,11 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - The second factor is the mailbox. Whoever controls the account's email can reset the password and read the code, so **every staff inbox needs its own 2-Step Verification** (for `ncrempirebuildcon@gmail.com`, Google's). An authenticator app on a phone would be stronger against a hacked inbox.
   - Each sign-in depends on email delivery (Resend, a few seconds). If Resend is down, nobody can sign in until it's back; the outbox retries.
   - One device at a time: signing in on the phone signs the laptop out. That is the point, and the message on the sign-in page says why.
+
+## D-064 · Archive and Delete in plain sight for projects (24 Dec 2026)
+
+- **Context:** the owner couldn't find how to delete a test project. The buttons were at the bottom of the editor's side panel, and his project had been published once, so Delete wasn't offered at all.
+- **Decision:**
+  - The editor's top row has every main action: Save, Publish or Unpublish, Archive or Restore, and Delete draft. The side panel only explains which of them applies and why.
+  - The projects list has an **Actions** column with the one action that fits each row: Delete (a draft that was never published), Archive, or Restore.
+- **Unchanged:** the rules and the API. A project that has ever been published can only be archived, because its leads, web address and history must stay. Delete and Archive ask first.
