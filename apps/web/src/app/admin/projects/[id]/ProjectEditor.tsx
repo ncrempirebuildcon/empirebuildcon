@@ -1,7 +1,8 @@
 "use client";
 /**
- * Project editor (board NoirCmsProject): header with status chips and Save/Publish, the tabbed
- * sections, and the publishing panel.
+ * Project editor (board NoirCmsProject): header with status chips and every main action (Save,
+ * Publish/Unpublish, Archive/Restore, Delete draft; D-064), the tabbed sections, and the
+ * publishing panel.
  *
  * How saving works (the board has one "Save draft" button in the header):
  *   1. The project's own fields (Details, Location address and pin, Documents' RERA account, SEO)
@@ -45,7 +46,7 @@ import { LocationTab } from "./LocationTab";
 import { MediaTab } from "./MediaTab";
 import { PaymentPlansTab } from "./PaymentPlansTab";
 import { ProgressTab } from "./ProgressTab";
-import { PublishPanel, useProjectActions } from "./PublishPanel";
+import { PublishPanel, canBeDeleted, mayArchive, useProjectActions } from "./PublishPanel";
 import { SeoTab } from "./SeoTab";
 import { SpecificationsTab } from "./SpecificationsTab";
 import { TowersTab } from "./TowersTab";
@@ -290,6 +291,26 @@ function EditorBody({
             >
               {blocked ? <LockIcon /> : null}
               Publish
+            </Button>
+          ) : null}
+          {mayArchive(project, canWrite, canPublish) ? (
+            state === "archived" ? (
+              <Button
+                variant="secondary"
+                loading={actions.busy === "restore"}
+                onClick={actions.restore}
+              >
+                Restore as draft
+              </Button>
+            ) : (
+              <Button variant="danger" onClick={actions.askArchive}>
+                Archive project
+              </Button>
+            )
+          ) : null}
+          {can("projects.delete") && canBeDeleted(project) ? (
+            <Button variant="danger" onClick={actions.askDelete}>
+              Delete draft
             </Button>
           ) : null}
         </div>

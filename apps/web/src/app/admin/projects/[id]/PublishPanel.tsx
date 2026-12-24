@@ -1,8 +1,11 @@
 "use client";
 /**
  * Publishing actions and the side panel (board NoirCmsProject, "Publishing" aside): the
- * "Before you can publish" checklist from the API's `publish_blockers`, Publish/Unpublish,
- * Archive (with the board's text), Duplicate, and Delete for drafts that were never published.
+ * "Before you can publish" checklist from the API's `publish_blockers`, what Archive and Delete
+ * do for this project, and Duplicate. `useProjectActions` also serves the projects list.
+ *
+ * WHY Archive and Delete are buttons in the editor's top row, not here (D-064): at the bottom of
+ * this panel they were easy to miss; the panel now only explains which of them applies.
  *
  * SECURITY: buttons show only with the matching permission (projects.publish, projects.write,
  * projects.delete), but the API checks every call again (ARCHITECTURE §11).
@@ -21,8 +24,11 @@ import type { ProjectAdmin } from "./projectForm";
 type Action = "publish" | "unpublish" | "archive" | "restore" | "duplicate" | "delete";
 type Confirmable = "unpublish" | "archive" | "delete";
 
+/** What the actions need: the editor's full project and a row of the list both have it. */
+export type ActionProject = Pick<ProjectAdmin, "id" | "name" | "publish_state" | "published_at">;
+
 export interface ProjectActionsOptions {
-  project: ProjectAdmin;
+  project: ActionProject;
   /** Called with the project the API returned after an action. */
   onUpdated: (project: ProjectAdmin) => void;
   /** Re-reads the project (e.g. after a refused publish, to show the latest blockers). */
@@ -30,10 +36,12 @@ export interface ProjectActionsOptions {
   /** A sentence for the editor's status line ("Published."). */
   onNotice: (message: string) => void;
   onError: (message: string) => void;
+  /** After a delete. Without it the browser goes to the projects list, which says so. */
+  onDeleted?: () => void;
 }
 
 /** True when the API would allow Delete: a draft that was never published. */
-export function canBeDeleted(project: ProjectAdmin): boolean {
+export function canBeDeleted(project: ActionProject): boolean {
   return project.publish_state === "draft" && !project.published_at;
 }
 
@@ -98,7 +106,8 @@ export function useProjectActions(options: ProjectActionsOptions) {
   const remove = () =>
     run("delete", async () => {
       await call(api.DELETE("/api/v1/admin/projects/{id}", path));
-      router.replace(`${PROJECTS_PATH}?notice=deleted`);
+      if (options.onDeleted) options.onDeleted();
+      else router.replace(`${PROJECTS_PATH}?notice=deleted`);
     });
 
   const dialogs = (
@@ -159,6 +168,15 @@ export function useProjectActions(options: ProjectActionsOptions) {
 
 export type ProjectActions = ReturnType<typeof useProjectActions>;
 
+/**
+ * Whether this person may archive (or restore) the project.
+ * SECURITY: taking a live project off the website needs projects.publish (the API checks it
+ * too); a content editor can archive drafts only.
+ */
+export function mayArchive(project: ActionProject, canWrite: boolean, canPublish: boolean) {
+  return canWrite && (project.publish_state !== "published" || canPublish);
+}
+
 /** Where each kind of blocker is fixed, so the checklist can send the user there. */
 function tabForBlocker(blocker: string): { tab: string; label: string } | null {
   const text = blocker.toLowerCase();
@@ -194,9 +212,7 @@ export function PublishPanel({
   const blockers = project.publish_blockers ?? [];
   const state = project.publish_state ?? "draft";
   const card = "flex flex-col gap-2.5 rounded-card border bg-noir-800 p-4.5";
-  // SECURITY: taking a live project off the website needs projects.publish (the API checks it
-  // too); a content editor can archive drafts only.
-  const canArchive = canWrite && (state !== "published" || canPublish);
+  const canArchive = mayArchive(project, canWrite, canPublish);
 
   return (
     <aside
@@ -276,79 +292,53 @@ export function PublishPanel({
         )}
       </section>
 
-      {canArchive ? (
-        <section aria-labelledby="archive-title" className={`${card} border-line`}>
-          <h2 id="archive-title" className="text-base font-bold">
-            Archive
+      {canArchive || canDelete ? (
+        <section aria-labelledby="remove-title" className={`${card} border-line`}>
+          <h2 id="remove-title" className="text-base font-bold">
+            Remove from the website
           </h2>
-          {state === "archived" ? (
-            <>
-              <p className="text-caption">
-                This project is archived. Its leads, media and history stay in the CMS.
-              </p>
-              <Button
-                variant="secondary"
-                className="self-start"
-                loading={actions.busy === "restore"}
-                onClick={actions.restore}
-              >
-                Restore as draft
-              </Button>
-            </>
-          ) : (
-            <>
-              <p className="text-caption">
-                Projects with leads are archived, not deleted. Archiving removes the project from
-                the website; its leads, media and history stay in the CMS.
-              </p>
-              <Button variant="danger" className="self-start" onClick={actions.askArchive}>
-                Archive project
-              </Button>
-            </>
-          )}
+          <p className="text-caption">
+            {state === "archived"
+              ? "This project is archived. Its leads, media and history stay in the CMS. Use Restore as draft at the top to bring it back."
+              : "Archive (at the top of this page) takes the project off the website; its leads, media and history stay in the CMS."}
+          </p>
+          {canDelete ? (
+            <p className="text-caption text-muted">
+              {canBeDeleted(project)
+                ? "This draft was never published, so Delete draft at the top can remove it for good."
+                : project.published_at
+                  ? "It has been on the website, so it can't be deleted, only archived."
+                  : "Only drafts can be deleted. Restore it as a draft first."}
+            </p>
+          ) : null}
         </section>
       ) : null}
 
-      {canWrite || canDelete ? (
+      {canWrite ? (
         <section aria-labelledby="copy-title" className={`${card} border-line`}>
           <h2 id="copy-title" className="text-base font-bold">
-            Copy or delete
+            Copy
           </h2>
-          {canWrite ? (
-            <>
-              <p className="text-caption">
-                Duplicate makes a new draft with this project&apos;s details, towers and
-                configurations. Media is not copied: the copy needs its own photos and RERA QR code.
-              </p>
-              {/* WHY disabled while dirty: Duplicate copies the saved project and opens the
-                  copy, so unsaved edits would be left behind on this page. */}
-              <Button
-                variant="secondary"
-                className="self-start"
-                loading={actions.busy === "duplicate"}
-                disabled={dirty}
-                aria-describedby={dirty ? "duplicate-hint" : undefined}
-                onClick={actions.duplicate}
-              >
-                Duplicate
-              </Button>
-              {dirty ? (
-                <p id="duplicate-hint" className="text-caption font-semibold text-danger">
-                  Save your changes before duplicating.
-                </p>
-              ) : null}
-            </>
-          ) : null}
-          {canDelete ? (
-            canBeDeleted(project) ? (
-              <Button variant="danger" className="self-start" onClick={actions.askDelete}>
-                Delete draft
-              </Button>
-            ) : (
-              <p className="text-caption text-muted">
-                Only drafts that were never published can be deleted. Archive it instead.
-              </p>
-            )
+          <p className="text-caption">
+            Duplicate makes a new draft with this project&apos;s details, towers and configurations.
+            Media is not copied: the copy needs its own photos and RERA QR code.
+          </p>
+          {/* WHY disabled while dirty: Duplicate copies the saved project and opens the
+              copy, so unsaved edits would be left behind on this page. */}
+          <Button
+            variant="secondary"
+            className="self-start"
+            loading={actions.busy === "duplicate"}
+            disabled={dirty}
+            aria-describedby={dirty ? "duplicate-hint" : undefined}
+            onClick={actions.duplicate}
+          >
+            Duplicate
+          </Button>
+          {dirty ? (
+            <p id="duplicate-hint" className="text-caption font-semibold text-danger">
+              Save your changes before duplicating.
+            </p>
           ) : null}
         </section>
       ) : null}

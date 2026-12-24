@@ -6,6 +6,9 @@
  * shared and the dashboard can link to it (ARCHITECTURE.md §8 "filters in the URL"). `blocked`
  * comes from the dashboard's "Drafts blocked from publishing" count and shows as a removable chip.
  *
+ * The last column has one action per row (D-064): Delete for a draft that was never published,
+ * Archive for any other, Restore for an archived one. All but Restore ask first.
+ *
  * "New project" needs `projects.write`; the API checks it again (SECURITY: hiding is not the guard).
  */
 import Link from "next/link";
@@ -42,6 +45,7 @@ import { EmptyState, ErrorPanel, LoadingPanel } from "@/components/admin/states"
 import { Pager } from "@/components/admin/Pager";
 import { useLoad } from "@/components/admin/useLoad";
 import { useAdminSession } from "../session-context";
+import { canBeDeleted, mayArchive, useProjectActions } from "./[id]/PublishPanel";
 
 type ProjectRow = Schema<"ProjectAdminSummary">;
 
@@ -100,13 +104,14 @@ export function ProjectsList() {
   const filters = useMemo(() => readFilters(params), [params]);
   // A one-off message from a redirect (e.g. after Delete): kept in state, removed from the address
   // so a reload or a shared link doesn't repeat it.
-  const [notice] = useState(() => NOTICES[params.get("notice") ?? ""]);
+  const [notice, setNotice] = useState(() => NOTICES[params.get("notice") ?? ""]);
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has("notice")) return;
     url.searchParams.delete("notice");
     window.history.replaceState(null, "", url);
   }, []);
+  const [actionError, setActionError] = useState<string | null>(null);
   const hasFilters = Boolean(
     filters.q ||
     filters.status ||
@@ -138,6 +143,38 @@ export function ProjectsList() {
     call(api.GET("/api/v1/admin/cities", { params: { query: { per_page: 100 } } })),
   );
 
+  const { refresh } = list;
+  const columns = useMemo<TableColumn<ProjectRow>[]>(
+    () =>
+      can("projects.write") || can("projects.delete")
+        ? [
+            ...COLUMNS,
+            {
+              key: "actions",
+              header: "Actions",
+              cell: (row) => (
+                <RowActions
+                  project={row}
+                  canWrite={can("projects.write")}
+                  canPublish={can("projects.publish")}
+                  canDelete={can("projects.delete")}
+                  onDone={(message) => {
+                    setActionError(null);
+                    setNotice(message);
+                    void refresh();
+                  }}
+                  onError={(message) => {
+                    setNotice(undefined);
+                    setActionError(message);
+                  }}
+                />
+              ),
+            },
+          ]
+        : COLUMNS,
+    [can, refresh],
+  );
+
   function apply(next: Partial<Filters>) {
     router.replace(listHref({ ...filters, page: 1, ...next }), { scroll: false });
   }
@@ -157,6 +194,7 @@ export function ProjectsList() {
       </div>
 
       {notice ? <Alert tone="success">{notice}</Alert> : null}
+      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
 
       <FilterBar
         key={pathname + filters.q}
@@ -183,10 +221,10 @@ export function ProjectsList() {
             <Table
               caption="Projects"
               captionHidden
-              columns={COLUMNS}
+              columns={columns}
               rows={list.data.items}
               rowKey={(row) => row.id}
-              minWidth={860}
+              minWidth={980}
               busy={list.loading}
               empty={
                 hasFilters ? (
@@ -218,6 +256,59 @@ export function ProjectsList() {
           />
         </>
       )}
+    </>
+  );
+}
+
+/** The one action that fits this project: Delete, Archive or Restore (the API checks each). */
+function RowActions({
+  project,
+  canWrite,
+  canPublish,
+  canDelete,
+  onDone,
+  onError,
+}: {
+  project: ProjectRow;
+  canWrite: boolean;
+  canPublish: boolean;
+  canDelete: boolean;
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const actions = useProjectActions({
+    project,
+    onUpdated: () => undefined, // onNotice re-reads the list
+    refresh: async () => undefined,
+    onNotice: onDone,
+    onError,
+    onDeleted: () => onDone(`“${project.name}” was deleted.`),
+  });
+  // The buttons' accessible names carry the project ("Delete Green Park"), as every row has one.
+  const about = <span className="sr-only">{project.name}</span>;
+  let button = null;
+  if (canDelete && canBeDeleted(project)) {
+    button = (
+      <Button variant="danger" onClick={actions.askDelete}>
+        Delete {about}
+      </Button>
+    );
+  } else if (mayArchive(project, canWrite, canPublish)) {
+    button =
+      project.publish_state === "archived" ? (
+        <Button variant="secondary" loading={actions.busy === "restore"} onClick={actions.restore}>
+          Restore {about}
+        </Button>
+      ) : (
+        <Button variant="danger" onClick={actions.askArchive}>
+          Archive {about}
+        </Button>
+      );
+  }
+  return (
+    <>
+      {button}
+      {actions.dialogs}
     </>
   );
 }
