@@ -29,7 +29,7 @@ import { signedInElsewhere } from "@/lib/auth/signInCode";
 import { SIGN_IN_PATH, SIGNED_OUT_ELSEWHERE_PATH } from "@/lib/routes";
 import { titleFromFileName, type MediaKind } from "./files";
 import type { HonestLabel } from "./labels";
-import { prepareImage, type ImageEncoding } from "./resize";
+import { prepareImage, SEND_MAX_BYTES, type ImageEncoding } from "./resize";
 
 export type Media = Schema<"Media">;
 export type LinkedMedia = Schema<"LinkedMedia">;
@@ -157,7 +157,8 @@ export interface PhotoOptions {
 /**
  * Resizes and uploads one photo through the API, optionally attaching it.
  *
- * @throws ProblemError (refused by the API, e.g. 413 or 415), UploadCancelled.
+ * @throws ProblemError (too big to send after resizing, or refused by the API, e.g. 413 or 415),
+ *   UploadCancelled.
  */
 export async function uploadPhoto(
   file: File,
@@ -167,6 +168,16 @@ export async function uploadPhoto(
   callbacks.onPhase?.("preparing");
   const prepared = await prepareImage(file, options.encoding);
   if (callbacks.signal?.aborted) throw new UploadCancelled();
+  // The browser couldn't make it smaller (e.g. it can't open the file). The host would drop a
+  // request this big without a useful answer, so say what to do instead.
+  if (prepared.file.size > SEND_MAX_BYTES) {
+    throw new ProblemError({
+      title: "Photo too big to send",
+      status: 413,
+      detail:
+        "This browser couldn't make the photo smaller. Save it as a JPG under 4 MB and try again.",
+    });
+  }
 
   const form = new FormData();
   form.append("file", prepared.file, prepared.file.name);

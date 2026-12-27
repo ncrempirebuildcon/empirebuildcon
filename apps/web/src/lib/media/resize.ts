@@ -11,8 +11,8 @@
  * How it works:
  *   1. Decode the file with createImageBitmap, honouring the camera's rotation (EXIF orientation).
  *   2. For each allowed long edge, largest first (never enlarging): draw onto a canvas and encode.
- *   3. Keep the first result at or under the 10 MB upload cap; lossless encodings of big scans
- *      can exceed it, so a smaller size is tried next.
+ *   3. Keep the first result at or under SEND_MAX_BYTES; lossless encodings of big plans can
+ *      exceed it, so a smaller size is tried next.
  *   4. WebP falls back when the browser returns another type (it gives PNG when it can't encode
  *      WebP); "plan" also checks the WebP is really lossless (a VP8L chunk), else uses PNG.
  *      JPEG is drawn on white because it has no transparency.
@@ -22,9 +22,18 @@
  * The API strips metadata again (SECURITY.md §6); this is the first line.
  *
  * When the browser can't decode the file (e.g. AVIF in an old browser), or no size fits, the
- * original file is sent unchanged: the API still checks it (magic bytes, 10 MB, 25 MP).
+ * original file is returned unchanged. upload.ts sends it only when it is within SEND_MAX_BYTES;
+ * the API still checks it (magic bytes, 10 MB, 25 MP).
  */
-import { MAX_BYTES } from "./files";
+import { MB } from "./files";
+
+/**
+ * The largest image we send through the website to the API.
+ * WHY 4 MB and not the 10 MB a person may choose: on Netlify the request passes through a
+ * function, whose request limit is 6 MB after base64 encoding, about 4.5 MB of file
+ * (handbook/RUNBOOK.md §3). Photos end up far below it; a detailed floor plan may not.
+ */
+export const SEND_MAX_BYTES = 4 * MB;
 
 /** How an image is encoded before upload (see the file header). */
 export type ImageEncoding = "photo" | "qr" | "plan";
@@ -187,7 +196,7 @@ export async function prepareImage(
       tried.add(size);
       const encoded = await encodeAs(bitmap, width, height, encoding); // 4
       if (!encoded) return original;
-      if (encoded.blob.size <= MAX_BYTES.image) {
+      if (encoded.blob.size <= SEND_MAX_BYTES) {
         // 3
         return {
           file: new File([encoded.blob], renamed(file.name, encoded.extension), {
