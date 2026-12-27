@@ -1188,3 +1188,18 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - The editor's top row has every main action: Save, Publish or Unpublish, Archive or Restore, and Delete draft. The side panel only explains which of them applies and why.
   - The projects list has an **Actions** column with the one action that fits each row: Delete (a draft that was never published), Archive, or Restore.
 - **Unchanged:** the rules and the API. A project that has ever been published can only be archived, because its leads, web address and history must stay. Delete and Archive ask first.
+
+## D-065 · Launch pages are loaded from the approved wording; golive-check requires them (27 Dec 2026)
+
+- **Context:** the company approved the legal texts (December 2026). While preparing production, two gaps showed:
+  - `golive-check` passed "legal pages approved" on a database that was never seeded, because it only looked at page rows that exist. Staging had none.
+  - Home and About had no text. The site would have gone live saying "Our new website is on its way", with a footer link to an About page that answers 404.
+- **Decision:**
+  - `golive-check` FAILs until `privacy`, `terms`, `disclaimer`, `home` and `about` are published.
+  - `empire-api load-launch-pages --approved-on <date>` fills those five pages, as drafts, from `content/launch_pages.py`. The legal text is the approved wording (version 1); the providers table became a list and the numbered terms became paragraphs, because page text has no tables or numbering. The approval date shows as "Last updated".
+  - It never publishes and never touches a page someone has worked on. The owner reads and publishes each page in the CMS.
+  - Home and About name no project and make no claim about size, awards or past work (D-002, D-060). The company approves their wording before the owner publishes them.
+- **Launch details settled at the same time:**
+  - **DNS only at launch.** Behind Cloudflare's proxy every visitor would share one client IP, and so one rate limit (D-061, RUNBOOK §4.4). The cost is no Cloudflare rate-limiting rule for page requests. Revisit it if bots become a problem.
+  - **The backup role gets table grants,** not `pg_read_all_data`: Neon's owner role isn't allowed to grant that one (RUNBOOK §6).
+  - **Staging gives way to production on the shared free limits.** The staging sweep is paused outside testing (Neon's 100 CU-hours are per project, and two sweeps would use about 120), and the production site publishes by hand after go-live (Netlify's 300 credits are per account).

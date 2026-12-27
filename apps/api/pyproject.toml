@@ -73,6 +73,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "PLR0915", "S311"]
 "migrations/**" = ["N999", "E501"]
+# The approved legal wording, one paragraph per line, as it reads on the website.
+"src/empire_api/content/launch_pages.py" = ["E501"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"

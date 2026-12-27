@@ -11,6 +11,8 @@ Commands:
                      twelve sample leads with a few site visits, a sample post, offer and
                      FAQs (no testimonials, ever), and four "Sample …" staff accounts in
                      development and test (invited: no password, can't sign in).
+  load-launch-pages  Fill the Home, About and legal pages with the approved launch wording, as
+                     drafts for the owner to publish (D-065).
   openapi            Write the OpenAPI spec for the typed web client (D-020).
   gen-secrets        Print fresh random values for your own local .env.
 
@@ -24,6 +26,7 @@ import base64
 import json
 import secrets
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -37,6 +40,7 @@ from empire_api.ai.providers import get_provider
 from empire_api.ai.providers.base import ProviderBusyError, ProviderError
 from empire_api.config import Settings, get_settings
 from empire_api.content.consent import seed_consent_texts
+from empire_api.content.launch_pages import load_launch_pages
 from empire_api.content.seed import (
     SampleContentRefusedError,
     seed_pages,
@@ -167,6 +171,32 @@ def seed(
         _seed_sample_leads()
         _seed_sample_content()
         _seed_sample_users()
+
+
+@app.command("load-launch-pages")
+def load_launch_pages_command(
+    approved_on: Annotated[
+        datetime,
+        typer.Option("--approved-on", formats=["%Y-%m-%d"], help="When the company approved them"),
+    ],
+) -> None:
+    """Fill the Home, About and legal pages with the launch wording, as drafts (D-065).
+
+    Run `seed` first. Only pages nobody has worked on are filled; nothing is published. The owner
+    reads and publishes each page in the CMS.
+    """
+    with get_sessionmaker()() as db:
+        results = load_launch_pages(db, approved_on.date())
+        db.commit()
+    words = {
+        "filled": "filled, still a draft: read it in the CMS and publish it there",
+        "kept": "left as it is (already edited or published)",
+        "missing": "not found: run `empire-api seed` first",
+    }
+    for result in results:
+        _out(f"/{result.slug}: {words[result.outcome]}")
+    if any(r.outcome == "missing" for r in results):
+        raise typer.Exit(code=1)
 
 
 def _seed_sample_users() -> None:
