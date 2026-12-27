@@ -105,6 +105,14 @@ def test_unpublished_or_draft_legal_pages_fail(owner: SignedIn, db: Session) -> 
         assert [c.status for c in checks[f"page /{slug}"]] == ["FAIL"]
 
 
+def test_a_site_that_was_never_seeded_fails_its_pages(db: Session) -> None:
+    """D-065: with no page rows at all, this used to PASS as "legal pages approved"."""
+    checks = golive.check_pages_and_posts(db)
+    for slug in ("privacy", "terms", "disclaimer", "home", "about"):
+        assert statuses(checks, f"page /{slug}") == ["FAIL"]
+    assert statuses(checks, "pages") == []
+
+
 def test_a_live_page_with_a_placeholder_fails(owner: SignedIn, db: Session) -> None:
     faq = create_faq(owner, "[Another common question]", answer="Yes.")
     page = create_page(owner, "Help")
@@ -146,6 +154,22 @@ def test_phone_and_whatsapp_are_optional(db: Session) -> None:
     hidden = [c for c in checks if "buttons stay hidden" in c.detail]
     assert [c.status for c in hidden] == ["WARN"]
     assert "phone" in hidden[0].detail and "WhatsApp" in hidden[0].detail
+
+
+def test_whatsapp_falls_back_to_the_phone(owner: SignedIn, db: Session) -> None:
+    """With only a phone the website still shows WhatsApp, on that number; the report says so."""
+    ok(
+        owner.client.patch(
+            "/api/v1/admin/settings/contacts",
+            json={"sales_phone": "+91 98765 43210"},
+            headers=owner.headers(),
+        )
+    )
+    db.expire_all()
+    warn = [c for c in by_name(golive.check_site(db))["contact details"] if c.status == "WARN"]
+    assert [c.detail for c in warn] == [
+        "No WhatsApp: the WhatsApp button uses the phone number; check it is on WhatsApp."
+    ]
 
 
 # ── People, features, background work ──────────────────────────────────────────────────────

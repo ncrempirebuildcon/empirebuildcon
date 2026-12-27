@@ -43,6 +43,10 @@ Status = Literal["PASS", "WARN", "FAIL"]
 # Consent texts every enquiry form needs from day one (D-034). "cookies" and "chat" are checked
 # only when what uses them is switched on.
 LAUNCH_CONSENTS: Final = ("lead_form", "marketing", "brochure")
+# The pages a launch with company pages can't do without (D-060, D-065): the footer links to About
+# and the legal pages, and an unpublished Home shows "Our new website is on its way".
+LAUNCH_PAGES: Final = ("home", "about")
+LEGAL_PAGES: Final = ("privacy", "terms", "disclaimer")
 # "[Office address]", "[DRAFT …]", "[TBD]": text in square brackets that starts like a note to
 # fill in. A Markdown link "[text](url)" isn't one.
 _PLACEHOLDER: Final = re.compile(
@@ -126,9 +130,14 @@ def check_pages_and_posts(db: Session) -> list[Check]:
                 Check("FAIL", f"page /{page.slug}", "Placeholder text: " + ", ".join(found))
             )
     live_slugs = {page.slug for page, _ in pages}
-    for page in db.scalars(select(Page).where(Page.kind == "legal").order_by(Page.slug)):
-        if page.slug not in live_slugs:
-            checks.append(Check("FAIL", f"page /{page.slug}", "Legal page isn't published (L6)."))
+    # WHY the fixed list as well as the rows: on a database that was never seeded there are no
+    # rows to look at, and this check used to pass there with no legal page at all (D-065).
+    legal = set(LEGAL_PAGES) | set(db.scalars(select(Page.slug).where(Page.kind == "legal")))
+    for slug in sorted(legal - live_slugs):
+        checks.append(Check("FAIL", f"page /{slug}", "Legal page isn't published (L6)."))
+    for slug in LAUNCH_PAGES:
+        if slug not in live_slugs:
+            checks.append(Check("FAIL", f"page /{slug}", "Isn't published (D-060)."))
     for post, text in _live_posts(db):
         if found := _placeholders(text):
             checks.append(
@@ -144,7 +153,8 @@ def check_site(db: Session) -> list[Check]:
     company = site.company
     checks: list[Check] = []
     # Email and address are how visitors reach the company; phone and WhatsApp are optional
-    # (the company may take enquiries through the forms only, D-060). Empty ones stay hidden.
+    # (the company may take enquiries through the forms only, D-060). Without a phone the Call
+    # button is hidden; without a WhatsApp number that button uses the first phone.
     # COMPLIANCE: the CIN is required on the website (Companies (Incorporation) Rules, rule 26).
     missing = [
         label
@@ -163,12 +173,15 @@ def check_site(db: Session) -> list[Check]:
     if missing:
         checks.append(Check("FAIL", "contact details", "Missing: " + ", ".join(missing) + "."))
     if optional:
+        effect = (
+            "the WhatsApp button uses the phone number; check it is on WhatsApp."
+            if company.phones
+            else "the Call button stays hidden."
+            if company.whatsapp
+            else "the Call and WhatsApp buttons stay hidden."
+        )
         checks.append(
-            Check(
-                "WARN",
-                "contact details",
-                "No " + " or ".join(optional) + ": the Call and WhatsApp buttons stay hidden.",
-            )
+            Check("WARN", "contact details", "No " + " or ".join(optional) + ": " + effect)
         )
     if found := _placeholders(company.model_dump_json()):
         checks.append(Check("FAIL", "contact details", "Placeholder text: " + ", ".join(found)))

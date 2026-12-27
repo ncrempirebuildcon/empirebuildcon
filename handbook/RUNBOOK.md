@@ -96,6 +96,7 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
    - Schedule `empire-drain` every 15 minutes (`*/15 * * * *`, time zone Asia/Kolkata), location `us-east4`. Create it with `--format=none`, so the header isn't printed.
    - Method POST to `<service-url>/api/v1/internal/outbox/drain`, with the header `X-Internal-Key: <INTERNAL_API_KEY>`.
    - Retries: 0. The next run retries anything left.
+   - **Pause the staging sweep once production's runs:** `gcloud scheduler jobs pause empire-drain-staging --location=us-east4`. Each sweep wakes the database for at least 5 minutes, so one sweep every 15 minutes uses about 60 CU-hours a month. Both branches share the project's 100 free CU-hours, and when they run out both databases stop until the next month. Resume it while testing on staging.
    - The header is stored in plain text in the Scheduler job, and anyone with access to the project can read it. That's fine while only the owner has access. If access widens, rotate `INTERNAL_API_KEY` in the secret and the job together.
 7. **Netlify:**
    - Create a site from the GitHub repo, with base directory empty and package directory `apps/web`.
@@ -110,14 +111,18 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
    - Settings → Company: legal name, **CIN** (from the certificate of incorporation, D-062), GSTIN, registered office address.
    - Settings → Lead routing → **Shared sales inbox** = `sales@empirebuildcon.com`. With it set, every new lead and site-visit request is emailed there (D-050).
    - Contact numbers, office address, social links.
-   - Publish the approved consent text and legal pages (L6).
+   - Publish the approved consent texts (L6).
+10. **Pages** (D-065), with two one-off jobs that use the same settings as `empire-admin`:
+   - `empire-api seed` creates the system and legal pages as drafts, with the default settings and flags. It adds no sample data.
+   - `empire-api load-launch-pages --approved-on <YYYY-MM-DD>` fills Home, About, Privacy policy, Terms of use and Disclaimer with the launch wording, still as drafts. It leaves alone any page someone has already edited or published.
+   - Then read each page in CMS → Pages and publish it there. Until Home is published the site says "Our new website is on its way".
 
 ## 3. Staging checks (before production)
 
 Two read-only reports do most of the checking for you (task L8). Run both on staging while the content goes in, and again on production before DNS points at it. Each prints PASS, WARN or FAIL per line and exits 1 while anything fails.
 - **The database:** `empire-api golive-check` (a Cloud Run job like `empire-admin`, or locally against the database). It checks:
   - live projects and their RERA blockers;
-  - legal pages and consent texts approved and published;
+  - Home, About, the three legal pages and the consent texts published, and none still a draft text;
   - contact details;
   - no sample data shown;
   - no "[placeholder]" text on a live page;
@@ -155,7 +160,9 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
 4. **Cloudflare in front of the site** (D-052): the free rate-limiting rule for page requests per IP, for example 120 requests a minute to `/projects*`, `/properties*` and `/blog*`.
    - Decide this on staging. The rule needs the site proxied through Cloudflare (orange cloud) with SSL "Full (strict)". Netlify prefers DNS-only, so test both on staging and record the choice in DECISIONS.
    - **Proxying changes the client IP.** Behind Cloudflare, Netlify's `x-nf-client-connection-ip` is Cloudflare's address, so every visitor would share one rate limit. Switching to `cf-connecting-ip` is safe only if the site can't be reached without going through Cloudflare. Anyone can call `*.netlify.app` directly and set that header themselves. So proxy only with a way to block direct `*.netlify.app` traffic, and re-test the client-IP check in §3.
-5. DNS: `empirebuildcon.com` and `www` point to Netlify. The 308 redirects for `.in`, `.co.in` and `www` stay (set up on 22 Oct).
+   - **At launch: DNS only** (D-065), so no Cloudflare rate-limiting rule. The API's own limits still apply per visitor.
+5. DNS, both records DNS only: `empirebuildcon.com` is a CNAME to `apex-loadbalancer.netlify.com` (Cloudflare flattens it), and `www` a CNAME to the site's `*.netlify.app` name. Netlify then redirects `www` to the apex. The 308 redirects for `.in` and `.co.in` stay (set up on 22 Oct). Never touch the MX, SPF, DKIM, DMARC and Resend records.
+   - Until this step `WEB_REVALIDATE_URL` points at the `*.netlify.app` address; right after it, change it to `https://empirebuildcon.com/_internal/revalidate`.
 6. `ALLOW_INDEXING=true` on the production Netlify site, then redeploy. Check `https://empirebuildcon.com/robots.txt` allows crawling and lists the sitemap.
 7. Google Search Console: verify the domain (DNS TXT) and submit `https://empirebuildcon.com/sitemap.xml`.
 8. UptimeRobot: `/` and `/api/health/live` every 5 minutes, alerting the owner.
@@ -171,6 +178,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
 1. The pull request is merged with green CI, including the `image` job, which builds this same image.
 2. Build the image tagged with the merge commit (§2.3). If the release has new migrations, run `empire-migrate` with that image first. The running API is still the old version for a minute, so a migration that removes or renames something the old code uses needs a two-step release; the pull request says so.
 3. `gcloud run deploy empire-api --image …:<sha>` (keeps the settings). Netlify deploys the website by itself from `main`.
+   - **After go-live, lock the production site** (Netlify → Deploys → "Lock to stop auto publishing") and press "Publish deploy" when a release is wanted. A merge then goes to staging first. It also saves credits: a published production deploy costs 15 of the 300 free credits, for each site, and when they run out every site on the account pauses.
 4. **Roll back:**
    - Cloud Run → Revisions → route 100% to the previous revision. Netlify → Deploys → "Publish deploy" on the previous one.
    - Migrations are reversible (CI checks `downgrade base`), but don't downgrade production without a backup taken first.
@@ -178,7 +186,18 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
 ## 6. Backups and restore
 
 - **Storage:** dumps count against GitHub's 500 MB of artifact storage on the free plan. After the first run, note the dump size here. If 30 days of dumps would pass about 400 MB, shorten `retention-days` or move the dumps to a Cloud Storage bucket.
-- **The read-only role for backups** (Neon SQL editor, production): `CREATE ROLE backup WITH LOGIN PASSWORD '<long random>'; GRANT pg_read_all_data TO backup;`. Test it with the §3 backup run.
+- **The read-only role for backups** (as `neondb_owner` on the production branch). Neon's owner role can't grant `pg_read_all_data` (it has no ADMIN option on it), so grant the tables themselves (D-065; tested with `pg_dump`, 27 Dec 2026):
+
+  ```sql
+  CREATE ROLE backup WITH LOGIN PASSWORD '<long random>';
+  GRANT USAGE ON SCHEMA public TO backup;
+  GRANT SELECT ON ALL TABLES IN SCHEMA public TO backup;
+  GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO backup;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO backup;
+  ```
+
+  The last two lines cover tables that later migrations add. Then run the backup workflow once by hand.
 - **Daily:** `.github/workflows/backup.yml` dumps production (PostgreSQL 18 `pg_dump`, custom format), encrypts it with GPG (AES-256) and keeps it 30 days as a workflow artifact. It stays off until the owner adds the repository secrets `BACKUP_DATABASE_URL` (a **read-only** Neon role) and `BACKUP_PASSPHRASE`.
 - **Neon** also keeps its own short restore window (point-in-time) on the free plan.
 - **Restore** (into a scratch database first, never straight over production):
