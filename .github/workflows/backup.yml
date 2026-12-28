@@ -8,6 +8,7 @@
 #
 # SECURITY: the dump is encrypted (GPG, AES-256) before it is stored, so the artifact never holds
 # readable lead data; artifacts are kept 30 days. The PostgreSQL client matches production (18).
+# The restore check prints counts only, never a row, and its copy goes when the container does.
 name: Backup
 
 on:
@@ -60,3 +61,36 @@ jobs:
           path: backup/
           retention-days: 30
           if-no-files-found: error
+      # WHY after the upload: if the check fails, the job goes red (GitHub emails the owner) but
+      # the file is still there to look at.
+      - name: Prove it restores
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f restore >/dev/null 2>&1 || true' EXIT
+          docker run -d --name restore -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
+            pgvector/pgvector:pg18 >/dev/null
+          for _ in $(seq 60); do
+            docker exec restore pg_isready -q -h 127.0.0.1 -U postgres && break
+            sleep 1
+          done
+          docker exec restore createdb -U postgres restore_check
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 \
+              --decrypt backup/*.dump.gpg 3<<<"$BACKUP_PASSPHRASE" \
+            | docker exec -i restore pg_restore --no-owner --no-privileges --exit-on-error \
+                -U postgres -d restore_check
+          count() { docker exec restore psql -U postgres -d restore_check -v ON_ERROR_STOP=1 -At -c "$1"; }
+          version=$(count "SELECT version_num FROM alembic_version")
+          tables=$(count "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
+          pages=$(count "SELECT count(*) FROM page WHERE publish_state = 'published'")
+          settings=$(count "SELECT count(*) FROM setting")
+          staff=$(count "SELECT count(*) FROM app_user")
+          line="Restored: version $version, $tables tables, $pages live pages, $settings settings, $staff staff accounts."
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          for n in "$tables" "$pages" "$settings" "$staff"; do
+            if [ "$n" -eq 0 ]; then
+              echo "::error::The backup restores, but something that must be there is empty."
+              exit 1
+            fi
+          done

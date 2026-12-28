@@ -199,6 +199,8 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
 
   The last two lines cover tables that later migrations add. Then run the backup workflow once by hand.
 - **Daily:** `.github/workflows/backup.yml` dumps production (PostgreSQL 18 `pg_dump`, custom format), encrypts it with GPG (AES-256) and keeps it 30 days as a workflow artifact. It stays off until the owner adds the repository secrets `BACKUP_DATABASE_URL` (a **read-only** Neon role) and `BACKUP_PASSPHRASE`.
+- **Every backup is tested:** the same job then restores the file into an empty PostgreSQL 18 container and checks that pages, settings and staff accounts are there. The counts are in the run's summary. A red run means the last good backup is the previous one: look into it the same day.
+- **Real size** (production, 28 Dec 2026): 36 KB encrypted, so 30 days take about 1 MB of the 500 MB.
 - **Neon** also keeps its own short restore window (point-in-time) on the free plan.
 - **Restore** (into a scratch database first, never straight over production):
   1. Download the artifact, then: `gpg --batch --pinentry-mode loopback --passphrase-fd 3 --decrypt empire-<date>.dump.gpg > empire.dump 3<<<"$BACKUP_PASSPHRASE"`
@@ -210,7 +212,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
   - decrypt and `pg_restore` into an empty database took 1 s, with no errors;
   - the row count of every table matched the source;
   - an API started on the restored copy answered `/api/health` ok, and its public project list was byte-for-byte the same as the source's.
-  - Still to do at go-live: the same with production's PostgreSQL 18 (§3 checklist), and note the real dump size above.
+  - With production's PostgreSQL 18 it now runs in every backup (above). The restore steps above are for a real one.
 
 ## 6a. Load test (L7a, 6 Nov 2026)
 
