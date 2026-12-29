@@ -30,6 +30,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { CLIENT_IP_HEADER, EDGE_KEY_HEADER, edgeHeaders } from "./lib/edge";
 import { findRedirect, reportHit } from "./lib/public/redirects";
 import { allowedPlatforms, cspSources } from "./lib/tracking/platforms";
+import { VIEW_3D_PATH } from "./lib/views3d";
 
 function buildCsp(options: { nonce?: string; tracking?: boolean }): string {
   const isDev = process.env.NODE_ENV !== "production";
@@ -163,6 +164,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       });
     }
   }
+
+  // SECURITY (D-066): a 3D page sends its own, stricter policy (no network at all) and must be
+  // framed by the project page, which this site's `frame-ancestors 'none'` would refuse.
+  if (VIEW_3D_PATH.test(pathname)) return NextResponse.next({ request: { headers } });
 
   // 4b. For page requests: attach CSP (MM2, S3, S4, R2-M3)
   const isStaticAuth =

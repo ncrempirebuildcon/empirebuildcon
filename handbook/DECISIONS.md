@@ -1203,3 +1203,15 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - **DNS only at launch.** Behind Cloudflare's proxy every visitor would share one client IP, and so one rate limit (D-061, RUNBOOK §4.4). The cost is no Cloudflare rate-limiting rule for page requests. Revisit it if bots become a problem.
   - **The backup role gets table grants,** not `pg_read_all_data`: Neon's owner role isn't allowed to grant that one (RUNBOOK §6).
   - **Staging gives way to production on the shared free limits.** The staging sweep is paused outside testing (Neon's 100 CU-hours are per project, and two sweeps would use about 120), and the production site publishes by hand after go-live (Netlify's 300 credits are per account).
+
+## D-066 · Interactive 3D views on the project page (29 Dec 2026)
+
+- **Context:** the owner has two interactive 3D pages of Signature Spaces (the whole society, and a walk through a 2 BHK and a 3 BHK) and wants visitors to see them. Each is one HTML file of about 750 KB with its own script. The media library takes photos, videos and PDFs only.
+- **Decision:**
+  - The 3D pages ship with the website's code, not through the media library. An upload that can run script on our own address would let any CMS account, or anyone who steals one, attack visitors and staff.
+  - `apps/web/src/lib/views3d/` lists the views by the project's web address and holds the packed pages. The project page gets a "See it in 3D" section with a picture and a button for each. Nothing loads until the visitor taps.
+  - **Published projects only.** `/projects/<slug>/3d/<view>` and its picture answer 404 while the project is a draft, because a 3D view advertises the project like any photo (D-002, D-060). That is why the pages aren't files in `public/`. Opened on its own, the address leads to the project page, where the RERA number is.
+  - The page runs in a sandboxed frame with its own policy: its one script by hash, nothing from the network, no access to this site's cookies or API. The RERA number, the portal link and "Artist's impression" stay on screen beside it, also in full screen.
+- **Changed in the two pages before packing:** "Gym" was removed (neither the brochure nor the client's form has one), and so were "1100 sq ft" and "1550 sq ft", because they didn't say which area they mean. The home types on the project page state the area and its basis.
+- **To add or change a view:** pack the page with `node apps/web/scripts/pack-3d-view.mjs <page.html> <picture.webp> <output.ts>`, list it in `views3d/index.ts` and `views3d/pages.ts`, and open a PR. If the project's web address changes in the CMS, change it in both lists too.
+- **Cost:** staff can't add a 3D view themselves. With one project that has them, a CMS feature isn't worth its risk yet.
