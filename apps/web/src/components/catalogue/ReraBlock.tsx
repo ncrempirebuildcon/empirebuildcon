@@ -18,6 +18,11 @@ type Tower = components["schemas"]["Tower"];
 
 const DEFAULT_PORTAL = "https://www.up-rera.in";
 
+/** The regulator's page for the project, or its home page. */
+export function portalLink(url: string | null | undefined): string {
+  return url || DEFAULT_PORTAL;
+}
+
 /** The host shown to the visitor ("up-rera.in"), from the stored portal URL. */
 export function portalHost(url: string | null | undefined): string {
   try {
@@ -50,7 +55,7 @@ export function ReraBlock({
   /** `panel`: QR tile and text (project and property pages). `line`: one line (cards). */
   variant?: "panel" | "line";
 }) {
-  const portal = rera.url || DEFAULT_PORTAL;
+  const portal = portalLink(rera.url);
   const host = portalHost(portal);
   const extra = towerNumbers(rera, towers);
 

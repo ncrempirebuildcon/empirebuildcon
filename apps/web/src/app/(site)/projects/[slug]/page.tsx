@@ -14,7 +14,8 @@ import { FormattedText } from "@empire/ui";
 import { PublicImage } from "@/components/media/PublicImage";
 import { Breadcrumbs } from "@/components/catalogue/ListControls";
 import { SaveButton } from "@/components/tools/SaveButton";
-import { ReraBlock } from "@/components/catalogue/ReraBlock";
+import { Project3D } from "@/components/catalogue/Project3D";
+import { portalHost, portalLink, ReraBlock } from "@/components/catalogue/ReraBlock";
 import {
   PriceText,
   ProjectStatusChip,
@@ -40,6 +41,7 @@ import {
 import { fetchPublicProject } from "@/lib/public/api";
 import { cityPath, directionsUrl, formatMonthYear, projectPath } from "@/lib/public/catalogue";
 import { faqLd, pageMetadata, projectLd } from "@/lib/public/seo";
+import { views3dFor } from "@/lib/views3d";
 import { JsonLd } from "@/components/JsonLd";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -69,10 +71,12 @@ export default async function ProjectPage({ params }: Params) {
   // A gated brochure is given by the form below (#brochure); an open one is a plain link.
   const brochureHref = project.brochure_gated ? "#brochure" : (project.brochure?.url ?? null);
   const path = `/projects/${project.slug}`;
+  const views3d = views3dFor(project.slug);
 
   const nav = [
     { id: "overview", label: "Overview", show: Boolean(project.description || project.tagline) },
     { id: "prices", label: "Prices & plans", show: project.configurations.length > 0 },
+    { id: "view-3d", label: "3D view", show: views3d.length > 0 },
     { id: "gallery", label: "Gallery", show: project.gallery.length + project.videos.length > 0 },
     {
       id: "amenities",
@@ -227,6 +231,20 @@ export default async function ProjectPage({ params }: Params) {
                 configurations={project.configurations}
               />
               <FloorPlans projectSlug={project.slug} configurations={project.configurations} />
+            </Section>
+          ) : null}
+
+          {views3d.length > 0 ? (
+            <Section id="view-3d" title="See it in 3D">
+              <Project3D
+                slug={project.slug}
+                projectName={project.name}
+                views={views3d}
+                reraAuthority={project.rera.authority}
+                reraNumber={project.rera.number ?? null}
+                portalUrl={portalLink(project.rera.url)}
+                portalName={portalHost(project.rera.url)}
+              />
             </Section>
           ) : null}
 

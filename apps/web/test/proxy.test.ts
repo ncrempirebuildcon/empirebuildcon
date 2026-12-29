@@ -168,3 +168,13 @@ describe("tracking hosts in the CSP (task 6.3, D-058)", () => {
     expect(csp).not.toContain("tiktok");
   });
 });
+
+describe("3D pages (D-066)", () => {
+  it("keep their own policy; every other page gets the site's", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    const view = await proxy(req("/projects/signature-spaces/3d/society"), event);
+    expect(view.headers.get("content-security-policy")).toBeNull();
+    const page = await proxy(req("/projects/signature-spaces"), event);
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+});

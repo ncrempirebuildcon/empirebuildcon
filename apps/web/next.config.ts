@@ -57,6 +57,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // The project page shows its 3D pages in a frame (D-066). Their own CSP allows this site only.
+      {
+        source: "/projects/:slug/3d/:view",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
       // SECURITY: CMS pages hold personal data (leads); never cache them anywhere.
       { source: "/admin/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
       { source: "/admin", headers: [{ key: "Cache-Control", value: "no-store" }] },
