@@ -111,8 +111,26 @@ export async function apiUpload(
   return page.request.post(path, { multipart: fields, headers: { "X-CSRF-Token": csrf } });
 }
 
+/**
+ * Waits for running colour fades and slide-ins to end.
+ *
+ * WHY: axe measures the colours of one moment. Halfway through a pill's 150 ms fade, gold text on
+ * gold fails the contrast rule although both the start and the end pass, so the result depended
+ * on how fast the machine was. Endless animations (spinners) are skipped.
+ */
+async function animationsEnded(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity,
+      ),
+  );
+}
+
 /** axe (WCAG 2.1 A/AA): the serious and critical violations on the page, as "id: help" lines. */
 export async function seriousA11yViolations(page: Page): Promise<string[]> {
+  await animationsEnded(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
