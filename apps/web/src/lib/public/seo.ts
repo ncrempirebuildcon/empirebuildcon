@@ -13,8 +13,8 @@
  *     identifier, nothing in `[brackets]` (placeholders) and nothing for sample data.
  *   - No ratings or review counts: testimonials are not reviews (D-035).
  *
- * Indexing stays off until go-live (root layout, Phase 9 gate); a page's own `noindex` (landing
- * pages, the CMS's SEO tab) is kept after that too.
+ * Indexing is off everywhere but the live site (lib/public/indexing.ts); a page's own `noindex`
+ * (landing pages, the CMS's SEO tab) is kept there too.
  */
 import type { Metadata } from "next";
 import type { components } from "@empire/api-client";

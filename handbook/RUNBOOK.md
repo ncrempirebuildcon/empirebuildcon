@@ -144,7 +144,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
 
 
 - [ ] **Client IP** (repeat after any change to Cloudflare's proxy, §4.4): sign in with a wrong password from two different networks (mobile data and Wi-Fi). Each network has its own limit; one network's lock-out must not block the other. The API doesn't write client IPs to its request log, so this lock-out test is the check. If `/api/*` answers 503 "Please try again in a minute", the website found no client IP (D-052, D-061): look for `[edge] no client IP` in the Netlify edge function log and check `CLIENT_IP_SOURCE_HEADER`.
-- [ ] **CSP:** a week of report-only on staging. Read `/_internal/csp-report` lines in the Netlify function log. Then set `CSP_ENFORCE=true` and test every page.
+- [ ] **CSP:** report-only on staging first. Open every page and the CMS, then read the browser console, or search the Netlify function log for `CSP Violation` the same day (the Free plan keeps about 24 hours). One report per page is expected: Netlify's own "Powered by Netlify" badge. Then set `CSP_ENFORCE=true` and test every page.
 - [ ] **Media:** a real upload, confirm, delete and video poster on Cloudinary. Check whether a phone video's GPS metadata survives delivery. Also upload a photo of about **9.5 MB** and a detailed **floor plan** through the CMS. Photos pass through the website's `/api` proxy, and Netlify functions have a request limit of 6 MB after base64 encoding (about 4.5 MB of file). The browser shrinks every image first and never sends more than 4 MB (`SEND_MAX_BYTES`, `apps/web/src/lib/media/resize.ts`), so the API log's `requestSize` stays small even for a 9.5 MB photo.
 - [ ] **Maps:** a real `maps.app.goo.gl` link resolves.
 - [ ] **Email:** a test enquiry reaches `sales@`. A password reset email arrives. DKIM and DMARC pass (Gmail → "Show original").
@@ -163,7 +163,7 @@ Two read-only reports do most of the checking for you (task L8). Run both on sta
    - **At launch: DNS only** (D-065), so no Cloudflare rate-limiting rule. The API's own limits still apply per visitor.
 5. DNS, both records DNS only: `empirebuildcon.com` is a CNAME to `apex-loadbalancer.netlify.com` (Cloudflare flattens it), and `www` a CNAME to the site's `*.netlify.app` name. Netlify then redirects `www` to the apex. The 308 redirects for `.in` and `.co.in` stay (set up on 22 Oct). Never touch the MX, SPF, DKIM, DMARC and Resend records.
    - Until this step `WEB_REVALIDATE_URL` points at the `*.netlify.app` address; right after it, change it to `https://empirebuildcon.com/_internal/revalidate`.
-6. `ALLOW_INDEXING=true` on the production Netlify site, then redeploy. Check `https://empirebuildcon.com/robots.txt` allows crawling and lists the sitemap.
+6. `ALLOW_INDEXING=true` on the production Netlify site, then redeploy. Check that `https://empirebuildcon.com/robots.txt` allows crawling and lists the sitemap, and that the home page's source has no `noindex`.
 7. Google Search Console: verify the domain (DNS TXT) and submit `https://empirebuildcon.com/sitemap.xml`.
 8. UptimeRobot: `/` and `/api/health/live` every 5 minutes, alerting the owner.
 9. Both §3 reports on production: `empire-api golive-check` shows no FAIL, and `pnpm --filter @empire/qa golive -- https://empirebuildcon.com --production --alias https://empirebuildcon.in --alias https://empirebuildcon.co.in --alias https://www.empirebuildcon.com --api-origin <Cloud Run URL>` shows no FAIL.
