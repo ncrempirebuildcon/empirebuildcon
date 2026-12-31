@@ -10,6 +10,7 @@
  * Only the Latin subset is loaded; other characters fall back to the system font.
  */
 import localFont from "next/font/local";
+import { indexingAllowed } from "@/lib/public/indexing";
 import { SITE_DESCRIPTION } from "@/lib/public/seo";
 import "./globals.css";
 
@@ -58,8 +59,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
   title: { default: "Empire · Delivering Happiness", template: "%s · Empire" },
   description: SITE_DESCRIPTION,
-  // TODO(phase-9): allow indexing at go-live (Phase 9 gate). Until then nothing is indexed.
-  robots: { index: false, follow: false },
+  // Off everywhere but the live site (lib/public/indexing.ts). The CMS, the 404 page and pages
+  // marked "Hide from search engines" set their own noindex, which stays.
+  ...(indexingAllowed() ? {} : { robots: { index: false, follow: false } }),
 };
 
 export const viewport: Viewport = {

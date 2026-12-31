@@ -102,6 +102,13 @@ async function main(): Promise<void> {
     if (!/<title>[^<]+<\/title>/.test(html)) add("FAIL", "home page", "no <title>");
     if (/\[DRAFT|\[TBD\]|Sample — /.test(html))
       add("FAIL", "home page", "draft, [TBD] or sample text on the home page");
+    // robots.txt and this tag must agree: at launch the file allowed crawling and the tag didn't.
+    const hidden = /<meta[^>]+name="robots"[^>]+noindex/i.test(html);
+    if (production && hidden)
+      add("FAIL", "indexing", "the home page says noindex: set ALLOW_INDEXING=true and redeploy");
+    else if (!production && !hidden)
+      add("FAIL", "indexing", "a non-production site can be listed by search engines");
+    else add("PASS", "indexing", production ? "pages can be listed" : "pages say noindex");
   });
 
   await attempt("robots.txt", async () => {
