@@ -23,6 +23,9 @@ import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TagManager } from "@/components/consent/TagManager";
 import { allowedPlatforms, usableIds } from "@/lib/tracking/platforms";
 import { fetchPublicSite, type PublicSite } from "@/lib/public/api";
+import { MotionRoot } from "@/components/motion/MotionRoot";
+// Motion for the public site only (D-067); the CMS under /admin doesn't load it.
+import "./motion.css";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +87,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         Skip to content
       </a>
       <AttributionCapture />
+      <MotionRoot />
       <SampleDataRibbon hasSampleData={hasSample} />
       {site?.offers && <OfferBanner offers={site.offers} />}
       <Header site={site} isProduction={isProd} />

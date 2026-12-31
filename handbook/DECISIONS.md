@@ -1215,3 +1215,20 @@ Building part 1 against the design contract (D-020) needed some choices the cont
 - **Changed in the walkthrough before packing:** "1100 sq ft" and "1550 sq ft" were removed, because they didn't say which area they mean. The home types on the project page state the area and its basis. The society model is unchanged; its tower facts (gym and indoor games in Tower C, shops, lifts, flats per floor) match the client's brochure of 10 December 2026.
 - **To add or change a view:** pack the page with `node apps/web/scripts/pack-3d-view.mjs <page.html> <picture.webp> <output.ts>`, list it in `views3d/index.ts` and `views3d/pages.ts`, and open a PR. If the project's web address changes in the CMS, change it in both lists too.
 - **Cost:** staff can't add a 3D view themselves. With one project that has them, a CMS feature isn't worth its risk yet.
+
+## D-067 · Motion on the public site (31 Dec 2026)
+
+- **Context:** after go-live the owner asked for the kind of movement a reference property site has (slow hero, reveals on scroll, hover states, a header that reacts to scrolling). Claude built an interactive mockup with Empire's own theme and text; the owner approved it and asked for it on the website "so that nothing that works breaks". The design system until now allowed 150–200 ms fades only.
+- **Decision:**
+  - The public site gets a motion layer: an opening curtain on the home page, an entrance for a page's first hero, scroll reveals for blocks and grid items, a scroll line and a slightly smaller logo in the header, and hover states for buttons, cards and menu links. DESIGN_SYSTEM §10 lists them and their rules.
+  - **It is a layer, not a dependency.** The page without it is the finished page: reduced motion, no JavaScript, print and a failed animation all show every element in place. The scroll script moves an element only if that element is below the screen at that moment, and then watches exactly that element.
+  - **No library.** Plain CSS and one small client component (`components/motion/MotionRoot.tsx`), so the strict Content-Security-Policy and the Lighthouse budgets stay as they are.
+  - The home page's hero shows a line drawing of three towers while it has no picture. It is an ornament, hidden from screen readers, and must not be made to look like a project (D-002, D-060).
+- **Left out on purpose, although the mockup had them:**
+  - **Text that fades in.** Half-way through a fade a text fails the contrast rule (the flaky check fixed in #82), so reveals move and never fade.
+  - **Counting numbers and a moving ticker.** A number on this site is a stated fact with its source (D-035) and must be right at every moment; text that keeps moving needs a pause control (WCAG 2.2.2).
+  - **Parallax and a gallery that slides with the scroll.** They tie layout to scroll position and cost smoothness on mid-range phones, which most visitors use.
+  - **A header that changes height.** It would shift the whole page under it; the logo scales instead.
+  - **The mockup's extra home sections** ("How we work", "Official channels only", the project band). They are content, and content lives in the CMS. Blocks the owner adds to the home page get the motion by themselves.
+- **Cost:** the curtain adds about 1.4 s before the home page is seen when a visitor arrives on it. The content is painted under it from the first frame, so Largest Contentful Paint doesn't move; Speed Index does. Measured with mobile Lighthouse on the live home page's three blocks (31 Dec 2026, three runs each): with the curtain, performance 98–100, LCP 0.9 s, Speed Index 2.4 s; the same blocks on a page without it, performance 97–99, LCP 0.9 s, Speed Index 0.9 s. Layout shift 0 and accessibility 100 on both.
+- **To change or add motion:** follow DESIGN_SYSTEM §10 and add a case to `qa/specs/pages-home.serial.spec.ts`, which proves the three states (motion, reduced motion, no JavaScript).

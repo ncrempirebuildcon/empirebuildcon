@@ -42,7 +42,7 @@ export async function ProjectListing({
       <ResultCount total={meta.total} noun={["project", "projects"]} />
       {items.length > 0 ? <h2 className="sr-only">Projects</h2> : null}
       {items.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" data-mo-stagger="">
           {items.map((p) => (
             <li key={p.id} className="flex">
               <ProjectCard project={p} />

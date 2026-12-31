@@ -8,6 +8,7 @@ import Image from "next/image";
 import { PageView } from "@/components/blocks/PageView";
 import { firstImage, firstText } from "@/components/blocks/Blocks";
 import { JsonLd } from "@/components/JsonLd";
+import { IntroCurtain } from "@/components/motion/IntroCurtain";
 import { fetchPublicPageOrNull, fetchPublicSite } from "@/lib/public/api";
 import { organizationLd, pageMetadata } from "@/lib/public/seo";
 
@@ -47,6 +48,8 @@ export default async function HomePage() {
     return (
       <>
         {org}
+        {/* The opening curtain (D-067): only over the real home page, never the holding page. */}
+        <IntroCurtain />
         <PageView page={page} path="/" />
       </>
     );

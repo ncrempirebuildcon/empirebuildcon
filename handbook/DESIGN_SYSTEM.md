@@ -191,7 +191,7 @@ A separate reviewer checked all 30 boards for invented facts, RERA display, urge
 - 44 px minimum touch targets on mobile.
 - Alt text on every image, with labels that say whether it is a render or a photo.
 - Colour is never the only signal: chips and stages carry text.
-- No content that flashes or moves on its own.
+- No content that flashes, and nothing that keeps moving on its own. The only movements that start by themselves are the home page's opening and a page's first hero, once, for under three seconds (§10).
 
 **To verify when it is built (Phase 5 and Phase 8)**
 - axe and Lighthouse accessibility at 90 or above.
@@ -203,9 +203,23 @@ A separate reviewer checked all 30 boards for invented facts, RERA display, urge
 
 ## 10. Motion
 
-- Fades and gentle reveals only: 150–200 ms, ease-out, opacity plus at most 8 px of translation.
-- No parallax, no auto-advancing carousels.
-- Everything is off under `prefers-reduced-motion: reduce`.
+The public site moves in a few set ways (D-067, the owner's approved motion mockup of 31 Dec 2026). The CMS keeps short fades only (150–200 ms).
+
+**What moves**
+- **Opening curtain, home page only.** The brand mark and a gold line on black for about a second, then it lifts. It plays when a visitor arrives on the home page, not when they come back to it from another page.
+- **First hero of a page.** The heading rises from behind its lower edge; the text and buttons follow in steps. On the home page, while the hero has no picture, three towers draw themselves in an arch (an ornament, not a project).
+- **Scroll reveals.** A block that starts below the screen waits 26 px lower and rises into place as it arrives. The items of a grid (cards, columns, steps, numbers) follow each other along the row. The columns block draws a gold hairline above each column.
+- **Header.** A gold line under it shows how far down the page the visitor is; the logo eases 10 % smaller after the first scroll. The header's height never changes.
+- **Hover (devices with a pointer).** Buttons lift 2 px and a sheen crosses them; cards lift 4 px and their picture zooms 5 %; menu links draw an underline.
+
+**Rules**
+- **The page without motion is the finished page.** With `prefers-reduced-motion: reduce`, without JavaScript, in print, or if an animation never starts, every element is in its place and fully visible. Nothing is hidden waiting for a script.
+- **Text never fades.** Reveals move (`transform`); they don't change opacity. A text half-way through a fade fails the contrast check at that moment.
+- **Only `transform` is animated** (and the stroke of the small hero drawing). No animated size, margin or position, so nothing shifts the layout.
+- **Nothing starts fully clipped or transparent if it is large.** The largest text is painted in the first frame.
+- **Nothing loops.** No parallax, no auto-advancing carousels, no tickers, no counting numbers: a number in a `stats` block is a stated fact with a source (D-035) and shows its real value at every moment.
+- **Curves and lengths:** `--ease-out-expo` for arrivals (0.9–1.2 s), `--ease-brand` for small state changes (0.2–0.4 s).
+- **Where it lives:** `apps/web/src/app/(site)/motion.css`, `components/motion/`. Components only name what may move (`mo-…` classes, `data-mo-…` attributes). New motion follows these rules and gets a case in `qa/specs/pages-home.serial.spec.ts`.
 
 ## 11. Board index
 
