@@ -1,0 +1,374 @@
+/*
+ * Motion on the public site (D-067, handbook/DESIGN_SYSTEM.md §10): the opening curtain on the
+ * home page, the first hero's entrance, scroll reveals, the header's scroll line and the hover
+ * states. Colours come from the theme's tokens; there are no hex values here.
+ *
+ * Collaborators: components/motion/MotionRoot.tsx (scroll reveals, header state),
+ * components/motion/IntroCurtain.tsx (the curtain), components/blocks/Blocks.tsx (class names).
+ *
+ * INVARIANT: the page without this file's animations is the finished page. Every rule below
+ * either sits inside `prefers-reduced-motion: no-preference`, or needs `html[data-motion="on"]`,
+ * which MotionRoot sets only where scroll reveals can run. So with reduced motion, without
+ * JavaScript, in print, or if an animation never starts, nothing is hidden and nothing is left
+ * half-way. qa/specs/motion.spec.ts proves it.
+ *
+ * INVARIANT: text never fades. Reveals move (transform) and never change opacity, because a text
+ * half-way through a fade fails the contrast check at that moment (the flake fixed in #82) and is
+ * harder to read for everyone.
+ *
+ * PERF: only `transform` (and `stroke-dashoffset` on the small hero drawing) is animated, so
+ * nothing here causes layout, and nothing large starts fully clipped (the largest text is
+ * painted in the first frame, which keeps Largest Contentful Paint where it was).
+ */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-expo: cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+/* Steps of a staggered entrance; each rule that staggers multiplies --mo-i by its own gap. */
+.mo-i-0 {
+  --mo-i: 0;
+}
+.mo-i-1 {
+  --mo-i: 1;
+}
+.mo-i-2 {
+  --mo-i: 2;
+}
+.mo-i-3 {
+  --mo-i: 3;
+}
+.mo-i-4 {
+  --mo-i: 4;
+}
+
+/* The curtain exists only while its animation runs (see the keyframes). */
+.mo-curtain {
+  display: none;
+}
+
+/* The scroll line under the header shows only where MotionRoot drives it. */
+.mo-progress {
+  display: none;
+}
+
+/* A gold hairline above an item (the columns block). Drawn in by a scroll reveal. */
+.mo-rule {
+  position: relative;
+  padding-top: 20px;
+}
+.mo-rule::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--gradient-hairline);
+  transform-origin: left center;
+}
+
+/* The home page's hero drawing: three towers in an arch, in line with the brand mark. */
+.mo-arch {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  width: min(72vw, 340px);
+  margin-inline: auto;
+  color: var(--color-gold-400);
+}
+/* A second frame, set off behind the first. WHY its own element and no negative z-index: that
+   would put it under the page's own background. */
+.mo-arch-shadow,
+.mo-arch-frame {
+  position: absolute;
+  border-radius: var(--radius-arch-hero);
+}
+.mo-arch-shadow {
+  inset: 10px -10px -10px 10px;
+  border: 1px solid var(--color-gold-line);
+}
+.mo-arch-frame {
+  inset: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-gold-line-strong);
+  background: var(--color-noir-800);
+}
+.mo-arch svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (min-width: 1024px) {
+  .mo-arch {
+    width: min(100%, 420px);
+    margin-inline: auto 12px;
+  }
+}
+
+/* The first hero's heading sits in two blocks, so that its entrance can rise from behind the
+   outer one's lower edge. Blocks with or without motion, so the gold gradient runs the same. */
+.mo-mask,
+.mo-mask-in {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---------------------------------------------------------------- Opening curtain (home) */
+  /* WHY hidden by default and visible only inside the keyframes: if the animation never runs
+     or ends early, the curtain is gone. It can't be left covering the page. It also never
+     takes a click (pointer-events), so a visitor or a test can use the page under it. */
+  .mo-curtain {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    visibility: hidden;
+    pointer-events: none;
+    background: var(--color-noir-950);
+    animation: mo-curtain 1450ms linear backwards;
+  }
+  .mo-curtain-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    animation: mo-curtain-inner 1450ms linear backwards;
+  }
+  .mo-curtain-line {
+    width: 180px;
+    height: 1px;
+    background: var(--gradient-hairline);
+    transform-origin: left center;
+    animation: mo-draw-x 700ms var(--ease-out-expo) 150ms backwards;
+  }
+  @keyframes mo-curtain {
+    0%,
+    62% {
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+      animation-timing-function: var(--ease-in-out-expo);
+    }
+    100% {
+      visibility: visible;
+      transform: translate3d(0, -100%, 0);
+    }
+  }
+  @keyframes mo-curtain-inner {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+      animation-timing-function: var(--ease-out-expo);
+    }
+    24%,
+    62% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      animation-timing-function: var(--ease-in-out-expo);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 60px, 0);
+    }
+  }
+  @keyframes mo-draw-x {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  /* ------------------------------------------------------------------- First hero entrance */
+  /* Starts as the curtain lifts on the home page, and at once on any other page. */
+  :root {
+    --mo-intro-delay: 0ms;
+  }
+  :root:has(.mo-curtain) {
+    --mo-intro-delay: 950ms;
+  }
+  .mo-hero-line {
+    transform-origin: left center;
+    animation: mo-draw-x 900ms var(--ease-out-expo) calc(var(--mo-intro-delay) + 60ms) backwards;
+  }
+  /* The heading rises from behind its own lower edge. WHY from 58 % and not 100 %: its upper
+     part is painted in the first frame (PERF, see the file header). */
+  .mo-mask {
+    overflow: hidden;
+    /* Room for the letters' lowest and highest strokes, taken back by the margin. */
+    padding-block: 0.08em;
+    margin-block: -0.08em;
+  }
+  .mo-mask-in {
+    animation: mo-mask-rise 1100ms var(--ease-out-expo) calc(var(--mo-intro-delay) + 80ms) backwards;
+  }
+  @keyframes mo-mask-rise {
+    from {
+      transform: translate3d(0, 58%, 0);
+    }
+  }
+  .mo-hero-rise {
+    animation: mo-rise 1000ms var(--ease-out-expo)
+      calc(var(--mo-intro-delay) + 200ms + var(--mo-i, 0) * 110ms) backwards;
+  }
+  @keyframes mo-rise {
+    from {
+      transform: translate3d(0, 22px, 0);
+    }
+  }
+  /* The hero picture settles from a slight zoom, once. Nothing keeps moving (§9). */
+  .mo-hero-media img {
+    animation: mo-settle 2400ms var(--ease-out-expo) var(--mo-intro-delay) backwards;
+  }
+  @keyframes mo-settle {
+    from {
+      transform: scale(1.07);
+    }
+  }
+  .mo-arch {
+    animation: mo-rise 1200ms var(--ease-out-expo) calc(var(--mo-intro-delay) + 120ms) backwards;
+  }
+  /* The towers draw themselves. `pathLength="1"` on each path makes 1 the whole stroke. */
+  .mo-arch path {
+    stroke-dasharray: 1;
+    animation: mo-stroke 1700ms var(--ease-in-out-expo)
+      calc(var(--mo-intro-delay) + 250ms + var(--mo-i, 0) * 140ms) backwards;
+  }
+  @keyframes mo-stroke {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+
+  /* --------------------------------------------------------------------------- Scroll reveals */
+  /* MotionRoot marks an element `pending` only when it is below the screen, `in` when it
+     arrives, and then removes the attribute, so a finished element has no rule of ours on it. */
+  html[data-motion="on"] [data-mo] {
+    transition: transform 900ms var(--ease-out-expo);
+    transition-delay: calc(var(--mo-i, 0) * 85ms);
+  }
+  html[data-motion="on"] [data-mo="pending"] {
+    transform: translate3d(0, 26px, 0);
+  }
+  html[data-motion="on"] [data-mo].mo-rule::before {
+    transition: transform 1100ms var(--ease-out-expo);
+    transition-delay: calc(var(--mo-i, 0) * 85ms + 120ms);
+  }
+  html[data-motion="on"] [data-mo="pending"].mo-rule::before {
+    transform: scaleX(0);
+  }
+
+  /* ----------------------------------------------------------------------------------- Header */
+  html[data-motion="on"] .mo-progress {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    display: block;
+    height: 2px;
+    background: var(--gradient-hairline);
+    transform: scaleX(var(--mo-progress, 0));
+    transform-origin: left center;
+    pointer-events: none;
+  }
+  /* WHY the logo scales and the bar's height stays: a header that changed height on scroll
+     would shift the whole page under it (layout shift). */
+  .mo-header-logo {
+    transform-origin: left center;
+    transition: transform 400ms var(--ease-out-expo);
+  }
+  [data-scrolled] .mo-header-logo {
+    transform: scale(0.9);
+  }
+  .mo-header {
+    transition: box-shadow 400ms var(--ease-out-expo);
+  }
+  .mo-header[data-scrolled] {
+    box-shadow: 0 10px 30px -18px var(--color-noir-950);
+  }
+
+  /* ------------------------------------------------------------------------------------ Hover */
+  .mo-btn {
+    position: relative;
+    /* Its own layer order, so the sheen (z-index -1) runs over the button's colour and under
+       its words. */
+    isolation: isolate;
+    overflow: hidden;
+    transition:
+      transform 350ms var(--ease-out-expo),
+      background-color 200ms ease-out,
+      color 200ms ease-out;
+  }
+  .mo-card {
+    transition:
+      transform 500ms var(--ease-out-expo),
+      border-color 300ms ease-out,
+      box-shadow 500ms var(--ease-out-expo);
+  }
+  .mo-zoom img {
+    transition: transform 1200ms var(--ease-out-expo);
+  }
+  .mo-link {
+    position: relative;
+  }
+  .mo-link::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 8px;
+    left: 0;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: right center;
+    transition: transform 450ms var(--ease-out-expo);
+  }
+  /* WHY hover-capable devices only: on a touch screen a hover state sticks after the tap. */
+  @media (hover: hover) {
+    .mo-btn::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -60%;
+      z-index: -1;
+      width: 40%;
+      background: linear-gradient(
+        100deg,
+        transparent,
+        color-mix(in srgb, var(--color-ivory) 38%, transparent),
+        transparent
+      );
+      transform: translate3d(0, 0, 0) skewX(-18deg);
+      pointer-events: none;
+    }
+    .mo-btn:hover {
+      transform: translate3d(0, -2px, 0);
+    }
+    .mo-btn:hover::after {
+      transform: translate3d(420%, 0, 0) skewX(-18deg);
+      transition: transform 900ms var(--ease-out-expo);
+    }
+    .mo-card:hover {
+      border-color: var(--color-gold-line-strong);
+      box-shadow: 0 22px 44px -26px var(--color-noir-950);
+      transform: translate3d(0, -4px, 0);
+    }
+    .mo-zoom:hover img {
+      transform: scale(1.05);
+    }
+    .mo-link:hover::after {
+      transform: scaleX(1);
+      transform-origin: left center;
+    }
+  }
+}
+
+@media print {
+  .mo-curtain,
+  .mo-progress {
+    display: none !important;
+  }
+  [data-mo] {
+    transform: none !important;
+  }
+}

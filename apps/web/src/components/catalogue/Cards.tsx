@@ -71,7 +71,7 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
   const possession = formatMonthYear(project.possession_date);
   return (
     <article
-      className="flex flex-col overflow-hidden rounded-card border border-gold-line bg-noir-800"
+      className="mo-card mo-zoom flex flex-col overflow-hidden rounded-card border border-gold-line bg-noir-800"
       data-testid="project-card"
     >
       <CardImage media={project.cover} alt={project.name} isSample={project.is_sample} />
@@ -116,7 +116,7 @@ export function PropertyCard({ property }: { property: PropertySummary }) {
     .join(", ");
   return (
     <article
-      className="flex flex-col overflow-hidden rounded-card border border-gold-line bg-noir-800"
+      className="mo-card mo-zoom flex flex-col overflow-hidden rounded-card border border-gold-line bg-noir-800"
       data-testid="property-card"
     >
       <CardImage media={property.cover} alt={property.name} isSample={property.is_sample} />

@@ -98,8 +98,9 @@ export function Header({ site, isProduction }: HeaderProps) {
       {/* The skip link is the first thing on the page: (site)/layout.tsx (task 5.7). */}
       <header
         role="banner"
-        className="sticky top-0 z-30 border-b border-gold-500/35 bg-noir-900/95 backdrop-blur-md"
+        className="mo-header sticky top-0 z-30 border-b border-gold-500/35 bg-noir-900/95 backdrop-blur-md"
         data-testid="public-header"
+        data-site-header=""
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 md:px-8">
           {/* Logo */}
@@ -111,7 +112,7 @@ export function Header({ site, isProduction }: HeaderProps) {
               height={44}
               priority
               unoptimized
-              className="h-9 md:h-11 w-auto"
+              className="mo-header-logo h-9 md:h-11 w-auto"
             />
           </Link>
 
@@ -122,7 +123,7 @@ export function Header({ site, isProduction }: HeaderProps) {
           >
             <Link
               href="/projects"
-              className={`inline-flex min-h-11 items-center hover:text-gold-300 transition-colors ${
+              className={`mo-link inline-flex min-h-11 items-center hover:text-gold-300 transition-colors ${
                 pathname?.startsWith("/projects") ? "text-gold-300 font-bold" : ""
               }`}
             >
@@ -132,7 +133,7 @@ export function Header({ site, isProduction }: HeaderProps) {
               <Link
                 key={item.path}
                 href={item.path}
-                className={`inline-flex min-h-11 items-center hover:text-gold-300 transition-colors ${
+                className={`mo-link inline-flex min-h-11 items-center hover:text-gold-300 transition-colors ${
                   pathname === item.path ? "text-gold-300 font-bold" : ""
                 }`}
               >
@@ -142,7 +143,7 @@ export function Header({ site, isProduction }: HeaderProps) {
             {/* Saved homes live in this browser only (task 5.7b); the owner put the link here (5.7c). */}
             <Link
               href="/saved"
-              className={`inline-flex min-h-11 min-w-11 items-center justify-center hover:text-gold-300 transition-colors ${
+              className={`mo-link inline-flex min-h-11 min-w-11 items-center justify-center hover:text-gold-300 transition-colors ${
                 pathname === "/saved" ? "text-gold-300 font-bold" : ""
               }`}
             >
@@ -174,7 +175,7 @@ export function Header({ site, isProduction }: HeaderProps) {
 
             <Link
               href="/contact#visit"
-              className="hidden sm:inline-flex min-h-[44px] items-center rounded-full bg-gold-500 px-5 text-sm font-extrabold text-noir-900 transition-colors hover:bg-gold-400"
+              className="mo-btn hidden sm:inline-flex min-h-[44px] items-center rounded-full bg-gold-500 px-5 text-sm font-extrabold text-noir-900 hover:bg-gold-400"
             >
               Book a site visit
             </Link>
@@ -204,6 +205,8 @@ export function Header({ site, isProduction }: HeaderProps) {
             </button>
           </div>
         </div>
+        {/* How far down the page the visitor is (D-067). Shown and driven by MotionRoot only. */}
+        <div className="mo-progress" aria-hidden="true" />
       </header>
 
       {/* Mobile Drawer */}

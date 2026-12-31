@@ -13,6 +13,10 @@
  *     before the consent banner (Phase 6; PLAN standing rules).
  * SECURITY: links come as the API validated them (a site path or https); `rel` is set on
  * external ones.
+ *
+ * Motion (D-067, DESIGN_SYSTEM §10): the `mo-…` classes and `data-mo-…` attributes only name
+ * what app/(site)/motion.css and components/motion/MotionRoot.tsx may move; the blocks read the
+ * same with or without them.
  */
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
@@ -23,6 +27,7 @@ import { Faqs } from "@/components/catalogue/ProjectSections";
 import ProjectMap from "@/components/catalogue/ProjectMap";
 import { ReraBlock } from "@/components/catalogue/ReraBlock";
 import { LeadPanel } from "@/components/leads/LeadPanel";
+import { HeroArt } from "@/components/motion/HeroArt";
 import { formatCalendarDate } from "@/lib/dates";
 import type { components } from "@empire/api-client";
 
@@ -61,8 +66,8 @@ function ButtonLink({
 }) {
   if (!isSafeHref(href)) return null;
   const className = secondary
-    ? "inline-flex min-h-11 items-center justify-center rounded-pill border border-gold-500 px-5 font-semibold text-gold-300"
-    : "inline-flex min-h-11 items-center justify-center rounded-pill bg-gold-500 px-5 font-extrabold text-noir-900 hover:bg-gold-400 hover:text-noir-900";
+    ? "mo-btn inline-flex min-h-11 items-center justify-center rounded-pill border border-gold-500 px-5 font-semibold text-gold-300"
+    : "mo-btn inline-flex min-h-11 items-center justify-center rounded-pill bg-gold-500 px-5 font-extrabold text-noir-900 hover:bg-gold-400 hover:text-noir-900";
   return external(href) ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
@@ -116,27 +121,38 @@ export function videoWatchUrl(provider: unknown, id: unknown): string | null {
   return null;
 }
 
-function Hero({ d, first }: { d: Data; first: boolean }) {
-  const Heading = first ? "h1" : "h2";
+/**
+ * The hero. As a page's first block it carries the h1 and enters once when the page opens
+ * (motion.css): the heading rises from behind its own lower edge, the rest follows in steps.
+ * `art` puts the towers drawing in the second column while there is no picture (home page).
+ */
+function Hero({ d, first, art }: { d: Data; first: boolean; art: boolean }) {
+  // The classes do nothing on a later hero: only a page's first one has an entrance.
+  const rise = (step: number) => (first ? ` mo-hero-rise mo-i-${step}` : "");
   return (
     <section className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2">
       <div className="flex flex-col gap-4">
         {d.eyebrow ? (
-          <p className="font-display text-eyebrow tracking-[0.28em] text-gold-400 uppercase">
+          <p className="flex items-center gap-3 font-display text-eyebrow tracking-[0.28em] text-gold-400 uppercase">
+            {first ? (
+              <span className="mo-hero-line h-px w-10 bg-gold-500" aria-hidden="true" />
+            ) : null}
             {d.eyebrow}
           </p>
         ) : null}
-        <Heading
-          className={
-            first
-              ? "font-display text-[clamp(34px,6vw,64px)] leading-tight font-semibold text-balance text-metallic"
-              : "font-display text-h2-mobile font-semibold sm:text-h2"
-          }
-        >
-          {d.heading}
-        </Heading>
-        {d.subheading ? <p className="text-lede text-body">{d.subheading}</p> : null}
-        <div className="flex flex-wrap gap-3">
+        {first ? (
+          <h1 className="font-display text-[clamp(34px,6vw,64px)] leading-tight font-semibold text-balance">
+            {/* WHY the gold sits on the inner block, not on the h1: a gradient clipped to text
+                isn't drawn through a child that moves, so the moving block carries it itself. */}
+            <span className="mo-mask">
+              <span className="mo-mask-in text-metallic">{d.heading}</span>
+            </span>
+          </h1>
+        ) : (
+          <h2 className="font-display text-h2-mobile font-semibold sm:text-h2">{d.heading}</h2>
+        )}
+        {d.subheading ? <p className={`text-lede text-body${rise(0)}`}>{d.subheading}</p> : null}
+        <div className={`flex flex-wrap gap-3${rise(1)}`}>
           {d.cta ? <ButtonLink href={d.cta.href}>{d.cta.label}</ButtonLink> : null}
           {d.secondary_cta ? (
             <ButtonLink href={d.secondary_cta.href} secondary>
@@ -156,9 +172,11 @@ function Hero({ d, first }: { d: Data; first: boolean }) {
           height={d.image.height ?? 1000}
           sizes="(max-width: 1024px) 100vw, 50vw"
           priority={first}
-          containerClassName="block w-full overflow-hidden rounded-t-[999px] rounded-b-[18px]"
+          containerClassName={`block w-full overflow-hidden rounded-t-[999px] rounded-b-[18px]${first ? " mo-hero-media" : ""}`}
           className="aspect-[4/3] w-full object-cover"
         />
+      ) : art ? (
+        <HeroArt />
       ) : null}
     </section>
   );
@@ -174,7 +192,7 @@ function Stats({ d }: { d: Data }) {
   return (
     <section className="flex flex-col gap-5">
       {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
-      <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-4 md:grid-cols-4" data-mo-stagger="">
         {items.map((item, i) => (
           <div
             key={i}
@@ -289,7 +307,7 @@ function Testimonials({ d }: { d: Data }) {
   return (
     <section className="flex flex-col gap-5">
       {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 md:grid-cols-3" data-mo-stagger="">
         {items.map((t) => (
           <li key={t.id}>
             <figure className="flex h-full flex-col gap-3 rounded-card border border-line bg-noir-800 p-5">
@@ -341,7 +359,8 @@ export function BlockView({
   const d = (block.data ?? {}) as Data;
   switch (block.type) {
     case "hero":
-      return <Hero d={d} first={first} />;
+      // The drawing belongs to the home page only: other pages keep the hero as their text.
+      return <Hero d={d} first={first} art={first && path === "/"} />;
     case "rich_text":
       return (
         <section className="flex max-w-[42em] flex-col gap-3">
@@ -363,9 +382,9 @@ export function BlockView({
       return images.length ? (
         <section className="flex flex-col gap-4">
           {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-mo-stagger="">
             {images.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="mo-zoom">
                 <Img
                   media={m}
                   sizes="(max-width: 640px) 100vw, 33vw"
@@ -384,7 +403,7 @@ export function BlockView({
       return projects.length ? (
         <section className="flex flex-col gap-5">
           {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
-          <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" data-mo-stagger="">
             {projects.map((p) => (
               <li key={p.id} className="flex">
                 <ProjectCard project={p} />
@@ -399,7 +418,7 @@ export function BlockView({
       return properties.length ? (
         <section className="flex flex-col gap-5">
           {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
-          <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" data-mo-stagger="">
             {properties.map((p) => (
               <li key={p.id} className="flex">
                 <PropertyCard property={p} />
@@ -505,7 +524,7 @@ export function BlockView({
       return (
         <section className="flex flex-col gap-4">
           {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
-          <ol className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <ol className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4" data-mo-stagger="">
             {items.map((s, i) => (
               <li
                 key={i}
@@ -534,9 +553,11 @@ export function BlockView({
           {d.heading ? <BlockHeading>{d.heading}</BlockHeading> : null}
           <div
             className={`grid grid-cols-1 gap-6 ${cols.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}
+            data-mo-stagger=""
           >
             {cols.map((c, i) => (
-              <div key={i} className="flex flex-col gap-2">
+              // mo-rule: a gold hairline above each column, drawn in as it arrives.
+              <div key={i} className="mo-rule flex flex-col gap-2">
                 {c.heading ? (
                   d.heading ? (
                     <h3 className="font-semibold text-ivory">{c.heading}</h3>
@@ -578,7 +599,7 @@ export function BlockList({
     .filter((b) => b.is_visible !== false)
     .sort((a, b) => a.sort_order - b.sort_order);
   return (
-    <div className="flex flex-col gap-14">
+    <div className="flex flex-col gap-14" data-mo-blocks="">
       {ordered.map((b, i) => (
         <Fragment key={b.id}>
           <BlockView block={b} first={i === 0 && b.type === "hero"} path={path} />
