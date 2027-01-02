@@ -1,7 +1,7 @@
 """Tests for public projects and properties (configurations) endpoints (Task 5.1).
 
 Covers:
-- UP-RERA compliance: RERA authority, registration number, QR code and portal always present.
+- UP-RERA details when supplied.
 - Price honesty: price note excludes GST/stamp duty/registration; price_on_request hides numbers.
 - Area honesty: carpet area first, in both sq ft and sq m.
 - D-038 hero/cover image selection rule.

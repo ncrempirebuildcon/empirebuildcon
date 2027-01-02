@@ -35,7 +35,7 @@ export function ProjectCard({ slug }: { slug: string }) {
         }
         const json = await res.json();
         if (!cancelled && json && typeof json === "object") {
-          const reraNumber = typeof json.rera?.number === "string" ? json.rera.number : null;
+          const reraNumber = typeof json.rera?.number === "string" ? json.rera.number.trim() : null;
           const reraUrl =
             typeof json.rera?.url === "string" && json.rera.url
               ? json.rera.url

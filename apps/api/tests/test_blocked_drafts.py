@@ -81,13 +81,11 @@ def test_blocked_drafts_match_the_single_project_rules_in_fixed_queries(db: Sess
 
     with count_queries() as seen:
         found = {item.ref.id: item.blockers for item in queries.blocked_drafts(db)}
-    # The drafts, the visible QR codes, the configurations: three, whatever the number of drafts.
-    assert len(seen) == 3, seen
+    assert len(seen) == 2, seen  # drafts and configurations
 
     for project in made:
         expected = blockers.publish_blockers(db, project)
         assert found.get(project.id, []) == expected, project.name
     # The fully ready draft (rera, visible QR, configuration) is not listed.
     assert made[7].id not in found
-    hidden_qr = [b.message for b in found[made[8].id]]
-    assert hidden_qr == [blockers.RERA_QR_MISSING]
+    assert made[8].id not in found

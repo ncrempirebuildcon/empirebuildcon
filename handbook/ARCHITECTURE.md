@@ -138,7 +138,7 @@ The `/_internal/revalidate` route lives outside `/api/*` so it is handled by Nex
 2. Only `publish_state = published`, `is_sample = false` (in production, D-015), and `sales_status != off_market`.
 3. Bracketed `[placeholders]` in settings/copy are sanitized to `null` in production, and preserved elsewhere for inspection.
 4. Sort: `available` before `sold_out`; within each group, featured order, then the chosen sort (recommended = possession date, then newest).
-5. A project page always shows the **RERA authority, registration number, QR code and the regulator's website** (D-002). Phase-wise registrations show per tower/phase.
+5. D-068. Project registration number and visible QR are independently optional on cards and detail panels. Omit missing values and the verification block when no registration details exist. Keep distinct tower numbers.
 6. **Hero/cover image selection rule (D-038):** pinned cover if visible and labelled with an honest label; else first visible labelled gallery photo in sort order; else none.
 7. **Area display:** carpet area comes first, in both sq ft and sq m, calculated from stored square metres.
 8. **Price display:** "excludes GST, stamp duty and registration" note; `price_on_request` suppresses all numeric prices.
@@ -292,7 +292,7 @@ Every create, update, delete, publish, export, login and permission change write
   - Photos carry an honest label: artist's impression, actual photo, or progress photo with its month. Gallery and hero photos can't be shown on the website without one.
   - A library item can't be deleted while it is attached, used as a share image, or used by a page block, post cover, offer or testimonial. The 409 names up to five places, and `GET /admin/media/{id}/usage` lists them all; a testimonial is named by the person's initials only.
   - Renaming or relabelling an item revalidates every live project, page, post, offer and shown testimonial that uses it.
-- **RERA QR.** The project's visible `rera_qr` image is what clears the publish blocker. It can't be hidden or removed while the project is live; replace it instead.
+- **RERA QR.** A visible image is optional. The media API permits hiding, replacing or detaching it on published projects.
 - **One drop zone** in the CMS sends each file to the right uploader by type.
 - **Delivery** uses Cloudinary transformations (`f_auto,q_auto`, width steps). Every delivered image URL carries a transformation, which also strips metadata.
   - PDFs are stored as images, so they open in the browser and get a page-1 thumbnail.

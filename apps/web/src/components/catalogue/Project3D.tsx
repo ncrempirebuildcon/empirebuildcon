@@ -115,11 +115,15 @@ export function Project3D(props: Project3DProps) {
         />
         <p className="px-4 py-3 text-caption text-muted">
           Artist&apos;s impression. Furniture, finishes, trees and views are for illustration.{" "}
-          {reraAuthority} {reraNumber} ·{" "}
-          <a className="underline" href={portalUrl} target="_blank" rel="noopener noreferrer">
-            {portalName}
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          {reraNumber?.trim() ? (
+            <>
+              {reraAuthority} {reraNumber} ·{" "}
+              <a className="underline" href={portalUrl} target="_blank" rel="noopener noreferrer">
+                {portalName}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </>
+          ) : null}
         </p>
       </div>
     );

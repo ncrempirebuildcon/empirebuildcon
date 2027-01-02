@@ -52,7 +52,7 @@ export default async function PropertiesPage({
         </h1>
         <p className="max-w-[42em] text-lede text-body">
           Every home type across Empire&apos;s projects, with carpet area first, the starting price
-          and the project&apos;s UP-RERA number.
+          and registration details when available.
         </p>
       </header>
       <FilterForm

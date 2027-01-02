@@ -14,8 +14,7 @@ Rules:
   - Cover: the pinned item, else the first visible one in order. Pinning one unpins the others;
     hidden items can't be pinned; hiding the pinned cover unpins it. Only photo lists have one.
   - New links go to the end of their list; detaching closes the gap.
-  - COMPLIANCE (D-002): while a project is published, its RERA QR can't be hidden or removed,
-    only replaced ("Upload the new QR first").
+  - D-068: a QR can be replaced, hidden or detached while published.
   - COMPLIANCE (honest content): an unlabelled photo in a photo list is attached hidden and
     can't be shown until it has a label (rules.needs_label). Sample placeholders are exempt.
 
@@ -51,10 +50,6 @@ from empire_api.projects.common import (
 from empire_api.projects.media_owners import lock_owner_project
 from empire_api.projects.models import Project
 
-QR_FIRST: Final = (
-    "This project is on the website, so its RERA QR code must stay visible. "
-    "Upload the new QR first, or unpublish the project."
-)
 ALREADY_ATTACHED: Final = "This file is already attached here."
 LINK_CONFLICTS: Final = {
     f"uq_media_link_{column}_role_media_id": ("media_id", ALREADY_ATTACHED)
@@ -108,8 +103,7 @@ def attach(
 
     How it works:
       1. Check the role exists for this owner and accepts this file; refuse a duplicate.
-      2. Single-valued role: remove the current link (audited as replaced); a live project's
-         replacement QR must be visible.
+      2. Single-valued role: remove the current link (audited as replaced).
       3. Add the link at the end of the list, audit it and mark the project edited.
     The caller emits the events and commits.
     """
@@ -120,8 +114,6 @@ def attach(
     if any(link.media_id == media.id for link in current):
         raise conflict(ALREADY_ATTACHED, "media_id", ALREADY_ATTACHED)
     if role in SINGLE_ROLES and current:  # 2
-        if role == "rera_qr" and project.publish_state == "published" and not is_visible:
-            raise conflict(QR_FIRST)
         for old in current:
             record(
                 db,
@@ -189,9 +181,6 @@ def update_link(db: Session, actor: Actor, link_id: uuid.UUID, body: MediaLinkUp
         raise invalid([FieldError("is_visible", LABEL_FIRST)], LABEL_FIRST)
     if cover and not visible:
         cover = False  # hiding the pinned cover unpins it
-    hides_live_qr = link.role == "rera_qr" and link.is_visible and not visible
-    if hides_live_qr and project.publish_state == "published":
-        raise conflict(QR_FIRST)
     before = {"is_visible": link.is_visible, "is_cover": link.is_cover}
     if cover and not link.is_cover:
         db.execute(
@@ -246,8 +235,6 @@ def _check_cover(link: MediaLink, sent: dict[str, bool], visible: bool) -> None:
 def detach(db: Session, actor: Actor, link_id: uuid.UUID) -> None:
     """Remove a link; the file stays in the library. The list's order closes the gap."""
     link, owner, project = _locked_link(db, link_id)
-    if link.role == "rera_qr" and link.is_visible and project.publish_state == "published":
-        raise conflict(QR_FIRST)
     media, role = link.media, link.role
     record(
         db,

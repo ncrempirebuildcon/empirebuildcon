@@ -968,7 +968,7 @@ paths:
       operationId: publish_project
       tags:
       - Projects
-      summary: Publish (blocked until RERA number and QR are present)
+      summary: Publish project (RERA number and QR optional)
       parameters:
       - $ref: '#/components/parameters/id'
       responses:

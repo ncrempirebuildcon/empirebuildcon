@@ -185,7 +185,7 @@ def _blocked_ids(db: Session, stmt: Any, *, blocked: bool) -> list[uuid.UUID]:
     """Ids of the matching projects that are (or aren't) blocked from publishing.
 
     WHY in Python: blockers.publish_blockers is the one place that decides "ready to publish"
-    (RERA number, visible RERA QR, a configuration, no sample data in production), and the
+    (a configuration, no sample data in production), and the
     dashboard's "drafts blocked" count uses it too, so the count and this list always agree.
     PERF: one blocker check per matching project; a developer has a few dozen at most.
     """

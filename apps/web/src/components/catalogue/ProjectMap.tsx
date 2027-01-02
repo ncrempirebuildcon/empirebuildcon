@@ -39,7 +39,10 @@ function popupContent(props: ProjectMapProps): HTMLElement {
   const title = document.createElement("strong");
   title.textContent = props.name;
   box.append(title);
-  for (const line of [props.address, props.reraNumber ? `UP-RERA ${props.reraNumber}` : null]) {
+  for (const line of [
+    props.address,
+    props.reraNumber?.trim() ? `UP-RERA ${props.reraNumber}` : null,
+  ]) {
     if (!line) continue;
     const p = document.createElement("div");
     p.textContent = line;

@@ -71,7 +71,7 @@ Public read-only endpoints (Task 5.1). Responses set `Cache-Control: public, max
 | GET | `/api/v1/admin/projects/{id}` | projects.read | Get project |
 | PATCH | `/api/v1/admin/projects/{id}` | projects.write | Update project |
 | DELETE | `/api/v1/admin/projects/{id}` | projects.delete | Delete project (a never-published draft without leads that no page block or offer names) |
-| POST | `/api/v1/admin/projects/{id}/publish` | projects.publish | Publish (blocked until RERA number and QR are present) |
+| POST | `/api/v1/admin/projects/{id}/publish` | projects.publish | Publish project (RERA number and QR optional) |
 | POST | `/api/v1/admin/projects/{id}/unpublish` | projects.publish | Unpublish (back to draft) |
 | POST | `/api/v1/admin/projects/{id}/duplicate` | projects.write | Copy as a new draft |
 | GET | `/api/v1/admin/projects/{id}/towers` | projects.read | List towers |

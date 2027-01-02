@@ -1331,7 +1331,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish (blocked until RERA number and QR are present)
+         * Publish project (RERA number and QR optional)
          * @description 409 problem+json listing every blocker in `errors[]` when it can't go live yet.
          */
         post: operations["publish_project"];
@@ -3141,7 +3141,7 @@ export interface components {
             detail: string | null;
             /**
              * Key
-             * @example project.rera_qr_missing
+             * @example project.photos_unlabelled
              */
             key: string;
             /** Label */
@@ -5511,7 +5511,7 @@ export interface components {
             property_types: ("apartment" | "villa" | "plot" | "penthouse" | "shop" | "office" | "other")[];
             /**
              * Publish Blockers
-             * @description Why Publish is locked, e.g. 'RERA registration number missing' (read-only)
+             * @description Why Publish is locked, e.g. 'Add at least one configuration' (read-only)
              */
             publish_blockers: string[];
             /**

@@ -1,13 +1,8 @@
 """Publish blockers: the one place that decides whether a project may go on the website.
 
-Collaborators: service.publish_project (409 when the list isn't empty), present.project_admin
-(`publish_blockers` on ProjectAdmin, so the CMS can show the checklist before anyone clicks),
-media/queries.py (the RERA QR link).
-Implements: D-002 (RERA number and QR before publishing), D-015 (no sample data on the live
-site), ARCHITECTURE §7.
-
-COMPLIANCE: UP-RERA requires the registration number and the project QR code on every project
-page and advert. Don't remove or weaken a blocker without the owner's approval.
+Collaborators: service.publish_project (409 when the list isn't empty)
+and present.project_admin. D-068 makes number and QR independently optional.
+COMPLIANCE: keep configuration and production sample checks.
 """
 
 from __future__ import annotations
@@ -24,8 +19,6 @@ from empire_api.config import get_settings
 from empire_api.media import queries as media_queries
 from empire_api.projects.models import Configuration, Project
 
-RERA_NUMBER_MISSING: Final = "RERA registration number missing"
-RERA_QR_MISSING: Final = "RERA QR code missing"
 SAMPLE_ON_LIVE_SITE: Final = "Sample data can't be published on the live site"
 NO_CONFIGURATION: Final = "Add at least one configuration"
 
@@ -56,13 +49,11 @@ def publish_blockers_for(
 ) -> dict[uuid.UUID, list[Blocker]]:
     """`publish_blockers` for many projects at once: project id → its blockers.
 
-    PERF: two queries for the whole list, not two per project (the dashboard checks every
-    draft; with a project per query it took seconds once drafts ran into the hundreds, L1).
+    PERF: one configuration query for the whole list.
     INVARIANT: the one rule set. `publish_blockers` calls this, so a single project and the
     dashboard can't disagree.
     """
     ids = [project.id for project in projects]
-    with_qr = projects_with_rera_qr(db, ids)
     with_configurations: set[uuid.UUID] = (
         set(
             db.scalars(
@@ -76,10 +67,6 @@ def publish_blockers_for(
     found: dict[uuid.UUID, list[Blocker]] = {}
     for project in projects:
         blockers: list[Blocker] = []
-        if not (project.rera_number or "").strip():
-            blockers.append(Blocker("rera_number", RERA_NUMBER_MISSING))
-        if project.id not in with_qr:
-            blockers.append(Blocker("rera.qr", RERA_QR_MISSING))
         if project.is_sample and production:
             blockers.append(Blocker("is_sample", SAMPLE_ON_LIVE_SITE))
         if project.id not in with_configurations:

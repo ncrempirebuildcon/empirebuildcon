@@ -21,7 +21,7 @@ class DashboardCount(OutModel):
 
 
 class DashboardTask(OutModel):
-    key: str = Field(examples=["project.rera_qr_missing"])
+    key: str = Field(examples=["project.photos_unlabelled"])
     label: str
     detail: str | None
     link: str = Field(description="CMS path where the task is done")

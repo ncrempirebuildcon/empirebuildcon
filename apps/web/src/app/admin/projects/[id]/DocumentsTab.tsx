@@ -7,11 +7,7 @@
  * Uploads, replacing and removing save straight away (media manager); the gated choice and the
  * designated account save with "Save draft" like the rest of the project's own fields.
  *
- * COMPLIANCE: the RERA QR code is required to publish (D-002). Its panel says plainly when it is
- * missing; the API refuses to publish without a visible QR, and refuses to remove or hide the QR
- * of a live project ("Upload the new QR first"), so a published project never loses it. The CMS
- * offers only Upload and Replace here: the new QR takes the old one's place in one step, and the
- * old file stays in the library.
+ * D-068: optional QR, independent of the registration number.
  * The QR is uploaded as lossless PNG (long edge 1200 px, resize.ts "qr") and shown on an ivory
  * tile, never under 96 px (DESIGN_SYSTEM §7).
  * The designated account details are public on the RERA site, so they are not personal data.
@@ -192,7 +188,6 @@ function ReraQrPanel({
   onBusy,
 }: DocumentsTabProps & { onBusy: (busy: boolean) => void }) {
   const qr = project.rera.qr ?? null;
-  const live = project.publish_state === "published";
   const uploader = canUpload ? (
     <SlotUploader
       id={QR_UPLOAD_ID}
@@ -224,28 +219,23 @@ function ReraQrPanel({
           <span className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
             <strong className="text-ivory">RERA QR code image · uploaded</strong>
             <span className="text-caption">
-              Shown on the project page with the registration number
-              {project.rera.number ? ` ${project.rera.number}` : ""}.
-              {live
-                ? " This project is live: to change the QR, upload the new one with Replace. It can't be removed or hidden while the project is published."
-                : " To change it, upload the new one with Replace; the old file stays in the media library."}
+              Replace the QR image to update it. The previous file stays in the library.
             </span>
           </span>
           {uploader}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-3.5 rounded-tile border border-danger bg-danger-bg/20 px-4 py-3.5">
+        <div className="flex flex-wrap items-center gap-3.5 rounded-tile border border-gold-line bg-noir-800 px-4 py-3.5">
           <span
             aria-hidden="true"
-            className="flex size-16 shrink-0 items-center justify-center rounded-tag border-[1.5px] border-dashed border-danger font-extrabold text-danger"
+            className="flex size-16 shrink-0 items-center justify-center rounded-tag border-[1.5px] border-dashed border-gold-line font-extrabold text-muted"
           >
             QR
           </span>
           <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-0.5">
             <strong className="text-ivory">RERA QR code image · missing</strong>
             <span className="text-caption">
-              Required to publish. Upload the QR code issued by UP-RERA for this project (PNG or
-              JPG). It is shown on the project page with the registration number.
+              Optional. Upload the QR code issued by UP-RERA for this project (PNG or JPG).
             </span>
           </span>
           {uploader}

@@ -34,7 +34,6 @@ from empire_api.leads.visits import VisitFilters
 from empire_api.mail import status as mail_status
 from empire_api.media import queries as media_queries
 from empire_api.projects import queries as project_queries
-from empire_api.projects.blockers import RERA_QR_MISSING
 from empire_api.timeutil import today_ist
 
 LATEST: Final = 5
@@ -167,21 +166,9 @@ def _email_tasks(db: Session) -> list[DashboardTask]:
     ]
 
 
-def _project_tasks(
-    db: Session, blocked: list[project_queries.BlockedProject], staff: Staff
-) -> list[DashboardTask]:
+def _project_tasks(db: Session, staff: Staff) -> list[DashboardTask]:
     tasks: list[DashboardTask] = []
     if staff.can("media.upload"):
-        for item in blocked:
-            if any(b.message == RERA_QR_MISSING for b in item.blockers):
-                tasks.append(
-                    DashboardTask(
-                        key="project.rera_qr_missing",
-                        label=f"Publish blocked: {item.ref.name}",
-                        detail="The UP-RERA QR code is missing. Upload it to publish the project.",
-                        link=_link(f"/admin/projects/{item.ref.id}", tab="media"),
-                    )
-                )
         hidden = media_queries.hidden_unlabelled_photos(db)
         for project_id, ref in project_queries.project_refs(db, hidden).items():
             tasks.append(
@@ -222,7 +209,7 @@ def dashboard(db: Session, staff: Staff) -> Dashboard:
     if staff.can("projects.read"):
         blocked = project_queries.blocked_drafts(db)
         counts += _project_counts(db, len(blocked))
-        tasks += _project_tasks(db, blocked, staff)
+        tasks += _project_tasks(db, staff)
     if staff.can("legal.publish"):
         tasks = _consent_tasks(db) + tasks
     if staff.can("integrations.manage"):

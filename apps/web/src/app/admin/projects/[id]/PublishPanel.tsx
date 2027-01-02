@@ -9,7 +9,7 @@
  *
  * SECURITY: buttons show only with the matching permission (projects.publish, projects.write,
  * projects.delete), but the API checks every call again (ARCHITECTURE §11).
- * COMPLIANCE: Publish stays locked while the API lists blockers (RERA number and QR, D-002;
+ * COMPLIANCE: Publish stays locked while the API lists blockers (configuration required,
  * sample data in production, D-015). The panel only shows them; the API enforces them.
  */
 import { useState } from "react";
@@ -285,8 +285,8 @@ export function PublishPanel({
               </p>
             ) : null}
             <p className="text-xs text-muted">
-              Publish stays locked until the RERA number and QR code are both present. Sample
-              projects can never be published on the live site.
+              The RERA number and QR code are optional. Sample projects can never be published on
+              the live site.
             </p>
           </>
         )}
@@ -321,7 +321,7 @@ export function PublishPanel({
           </h2>
           <p className="text-caption">
             Duplicate makes a new draft with this project&apos;s details, towers and configurations.
-            Media is not copied: the copy needs its own photos and RERA QR code.
+            Media is not copied: the copy needs its own photos and optional RERA QR code.
           </p>
           {/* WHY disabled while dirty: Duplicate copies the saved project and opens the
               copy, so unsaved edits would be left behind on this page. */}

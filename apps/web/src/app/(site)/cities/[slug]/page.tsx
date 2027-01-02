@@ -27,7 +27,7 @@ export async function generateMetadata({
     title: `Projects in ${city.name}`,
     path: cityPath(city.slug),
     fallbackDescriptions: [
-      `Empire's projects in ${city.name}, ${city.state}: prices, homes on offer and the UP-RERA number.`,
+      `Empire's projects in ${city.name}, ${city.state}: prices, homes on offer and registration details when available.`,
     ],
   });
 }

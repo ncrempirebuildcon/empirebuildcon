@@ -212,8 +212,7 @@ export function Footer({
 
         {/* UP-RERA Regulator Note */}
         <p className="text-xs text-sand-400 leading-relaxed">
-          Every project on this site shows its {regulator?.authority ?? "UP-RERA"} registration
-          number and QR code on its project page; verify at{" "}
+          Verify {regulator?.authority ?? "UP-RERA"} registrations at{" "}
           <a
             href={regulator?.website ?? "https://up-rera.in"}
             target="_blank"

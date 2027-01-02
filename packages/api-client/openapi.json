@@ -2374,7 +2374,7 @@
           },
           "key": {
             "examples": [
-              "project.rera_qr_missing"
+              "project.photos_unlabelled"
             ],
             "title": "Key",
             "type": "string"
@@ -9081,7 +9081,7 @@
             "type": "array"
           },
           "publish_blockers": {
-            "description": "Why Publish is locked, e.g. 'RERA registration number missing' (read-only)",
+            "description": "Why Publish is locked, e.g. 'Add at least one configuration' (read-only)",
             "items": {
               "type": "string"
             },
@@ -25643,7 +25643,7 @@
             "csrfHeader": []
           }
         ],
-        "summary": "Publish (blocked until RERA number and QR are present)",
+        "summary": "Publish project (RERA number and QR optional)",
         "tags": [
           "Projects"
         ],

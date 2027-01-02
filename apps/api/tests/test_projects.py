@@ -59,8 +59,6 @@ def test_new_project_is_a_draft_with_defaults_and_placeholders(
     assert project["brochure"] is None and project["cover"] is None
     assert project["created_by"] == str(owner.user.id)
     assert project["publish_blockers"] == [
-        blockers.RERA_NUMBER_MISSING,
-        blockers.RERA_QR_MISSING,
         blockers.NO_CONFIGURATION,
     ]
     created = audit_rows(db, "project.created")
@@ -113,7 +111,7 @@ def test_full_create_round_trips(owner: SignedIn) -> None:
     assert project["featured_order"] == 2
     assert project["seo"]["noindex"] is True
     assert project["translations"] == {"hi": {"name": "प्रोजेक्ट ज़ेड"}}
-    assert blockers.RERA_NUMBER_MISSING not in project["publish_blockers"]
+    assert project["rera"]["number"] == "UPRERAPRJ-SAMPLE-09"
 
 
 def test_city_brings_its_state(owner: SignedIn) -> None:
@@ -449,15 +447,14 @@ def test_publish_is_blocked_until_ready(owner: SignedIn, db: Session) -> None:
     assert response.status_code == 409
     body = response.json()
     assert body["title"] == "Publish blocked"
-    assert [e["field"] for e in body["errors"]] == ["rera_number", "rera.qr", "configurations"]
+    assert [e["field"] for e in body["errors"]] == ["configurations"]
     assert [e["message"] for e in body["errors"]] == get_project(owner, project["id"])[
         "publish_blockers"
     ]
-    make_ready(owner, project["id"])
-    # The QR code comes with the media manager (part 2), so it always blocks in this part.
-    assert get_project(owner, project["id"])["publish_blockers"] == [blockers.RERA_QR_MISSING]
-    assert publish(owner, project["id"]).status_code == 409
     assert events(db, "project.published") == []
+    add_configuration(owner, project["id"])
+    live = ok(publish(owner, project["id"]))
+    assert live["rera"]["number"] is None and live["rera"]["qr"] is None
 
 
 def test_publish_and_unpublish(owner: SignedIn, db: Session, qr_present: None) -> None:
@@ -521,13 +518,12 @@ def test_updates_emit_events_only_while_published(
     assert updated[0].payload["slug"] == "aurum-live"
 
 
-def test_a_live_project_keeps_its_rera_number(owner: SignedIn, qr_present: None) -> None:
+def test_a_live_project_can_clear_its_rera_number(owner: SignedIn) -> None:
     project = create_project(owner)
     make_ready(owner, project["id"])
     ok(publish(owner, project["id"]))
     response = patch_project(owner, project["id"], {"rera_number": None})
-    assert response.status_code == 422
-    assert response.json()["errors"][0]["field"] == "rera_number"
+    assert ok(response)["rera"]["number"] is None
 
 
 # --- Archive and delete ----------------------------------------------------------------------
@@ -728,7 +724,7 @@ def test_duplicate_never_copies_the_rera_registration(owner: SignedIn, qr_presen
     assert copy["seo"]["canonical_path"] is None
     assert copy["seo"]["title"] == "Kept"
     assert copy["towers"][0]["rera_number"] is None
-    assert blockers.RERA_NUMBER_MISSING in copy["publish_blockers"]
+    assert "RERA registration number missing" not in copy["publish_blockers"]
     kept = get_project(owner, source["id"])
     assert kept["rera"]["number"] == "UPRERAPRJ-TEST-77"
     assert kept["towers"][0]["rera_number"] == "UPRERAPRJ-TEST-78"

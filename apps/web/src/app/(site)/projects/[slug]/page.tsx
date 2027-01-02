@@ -71,6 +71,11 @@ export default async function ProjectPage({ params }: Params) {
   // A gated brochure is given by the form below (#brochure); an open one is a plain link.
   const brochureHref = project.brochure_gated ? "#brochure" : (project.brochure?.url ?? null);
   const path = `/projects/${project.slug}`;
+  const hasNumber = Boolean(project.rera?.number?.trim());
+  const documentsTitle =
+    hasNumber || project.rera?.qr?.url?.trim() || project.towers?.some((t) => t.rera_number?.trim())
+      ? "Documents & RERA"
+      : "Documents";
   const views3d = views3dFor(project.slug);
 
   const nav = [
@@ -96,7 +101,7 @@ export default async function ProjectPage({ params }: Params) {
         project.towers.some((t) => t.progress_percent != null),
     },
     { id: "payment", label: "Payment plan", show: project.payment_plans.some((p) => p.is_visible) },
-    { id: "documents", label: "Documents & RERA", show: true },
+    { id: "documents", label: documentsTitle, show: true },
     { id: "faqs", label: "FAQs", show: project.faqs.some((f) => f.is_visible) },
   ].filter((n) => n.show);
 
@@ -150,7 +155,7 @@ export default async function ProjectPage({ params }: Params) {
           </h1>
           {project.tagline ? <p className="text-lede text-body">{project.tagline}</p> : null}
           {place ? <p className="text-small text-muted">{place}</p> : null}
-          <ReraBlock rera={project.rera} projectName={project.name} variant="line" />
+          <ReraBlock rera={project.rera} projectName={project.name} variant="line" textOnly />
         </div>
       </header>
 
@@ -240,10 +245,10 @@ export default async function ProjectPage({ params }: Params) {
                 slug={project.slug}
                 projectName={project.name}
                 views={views3d}
-                reraAuthority={project.rera.authority}
-                reraNumber={project.rera.number ?? null}
-                portalUrl={portalLink(project.rera.url)}
-                portalName={portalHost(project.rera.url)}
+                reraAuthority={project.rera?.authority ?? "UP-RERA"}
+                reraNumber={project.rera?.number ?? null}
+                portalUrl={portalLink(project.rera?.url)}
+                portalName={portalHost(project.rera?.url)}
               />
             </Section>
           ) : null}
@@ -281,7 +286,7 @@ export default async function ProjectPage({ params }: Params) {
                   lng={project.location.lng as number}
                   name={project.name}
                   address={address || null}
-                  reraNumber={project.rera.number ?? null}
+                  reraNumber={project.rera?.number ?? null}
                   directionsUrl={directions}
                 />
               ) : null}
@@ -304,7 +309,7 @@ export default async function ProjectPage({ params }: Params) {
             </Section>
           ) : null}
 
-          <Section id="documents" title="Documents & RERA">
+          <Section id="documents" title={documentsTitle}>
             <ReraBlock rera={project.rera} towers={project.towers} projectName={project.name} />
             <Documents project={project} brochureHref={brochureHref} />
             <p className="text-small text-body">
@@ -350,9 +355,13 @@ export default async function ProjectPage({ params }: Params) {
           ) : null}
 
           <p className="text-caption text-muted">
-            Specifications, plans and the completion date are as declared to{" "}
-            {project.rera.authority} and can change only as the law allows. This page is not an
-            offer and makes no promise of returns.
+            {hasNumber ? (
+              <>
+                Specifications, plans and the completion date are as declared to{" "}
+                {project.rera?.authority} and can change only as the law allows.{" "}
+              </>
+            ) : null}
+            This page is not an offer and makes no promise of returns.
           </p>
         </div>
 

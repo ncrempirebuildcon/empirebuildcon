@@ -142,7 +142,6 @@ export function PropertyCard({ property }: { property: PropertySummary }) {
           </Fact>
         </dl>
         <PriceText price={property.price} />
-        {/* COMPLIANCE: every card shows the regulator line, even if the API sent no RERA block. */}
         <ReraBlock
           rera={property.project.rera ?? UNKNOWN_RERA}
           projectName={property.project.name}

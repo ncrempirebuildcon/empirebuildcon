@@ -2,8 +2,7 @@
 
 Collaborators: service.py (create and update), schemas.py (ProjectInput, ProjectUpdate).
 Implements: ARCHITECTURE §6 (money in whole rupees, area in square metres, min ≤ max), §13
-(pin source), §16 (the SEO share image is a library image), D-002 (RERA number while
-published).
+(pin source), §16 (the SEO share image is a library image).
 
 WHY validation runs on merged values: a PATCH may send only `{"price": {"min_inr": …}}`, so
 "min ≤ max" can only be checked against the stored maximum. Everything is checked before any
@@ -143,15 +142,6 @@ def validate(db: Session, state: Mapping[str, Any]) -> None:
         errors.append(FieldError("location.pin_source", "Set the pin before its source."))
     errors += _city_and_locality(db, state.get("city_id"), state.get("locality_id"))
     errors += _share_image(db, (state.get("seo") or {}).get("og_image_id"))
-    if state.get("publish_state") == "published" and not (state.get("rera_number") or "").strip():
-        # COMPLIANCE: a live project page must always show its RERA number (D-002).
-        errors.append(
-            FieldError(
-                "rera_number",
-                "A published project must show its RERA registration number. "
-                "Unpublish it before removing the number.",
-            )
-        )
     if errors:
         raise invalid(errors)
 

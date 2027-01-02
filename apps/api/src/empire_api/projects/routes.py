@@ -163,7 +163,7 @@ def delete_project(project_id: ProjectId, actor: Deleter, request: Request, db: 
     response_model=ProjectAdmin,
     operation_id="publish_project",
     responses=CONFLICT,
-    summary="Publish (blocked until RERA number and QR are present)",
+    summary="Publish project (RERA number and QR optional)",
     **staff("projects.publish", write=True),
 )
 def publish_project(
