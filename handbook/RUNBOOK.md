@@ -121,7 +121,7 @@ Generate a fresh set for each environment, on the owner's own computer: `uv --di
 
 Two read-only reports do most of the checking for you (task L8). Run both on staging while the content goes in, and again on production before DNS points at it. Each prints PASS, WARN or FAIL per line and exits 1 while anything fails.
 - **The database:** `empire-api golive-check` (a Cloud Run job like `empire-admin`, or locally against the database). It checks:
-  - live projects and their RERA blockers;
+  - live projects and their publication blockers (review registration disclosures separately under D-068),
   - Home, About, the three legal pages and the consent texts published, and none still a draft text;
   - contact details;
   - no sample data shown;

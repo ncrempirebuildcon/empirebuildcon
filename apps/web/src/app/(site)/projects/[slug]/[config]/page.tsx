@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title,
     path: propertyPath(property.project.slug, property.slug),
     fallbackDescriptions: [
-      `${title}: carpet area, price and possession, with the project's UP-RERA number.`,
+      `${title}: carpet area, price, possession and registration details when available.`,
     ],
     image: property.project.cover,
   });
@@ -101,7 +101,7 @@ export default async function PropertyPage({ params }: Params) {
           </Link>
           {place ? <span className="text-muted"> · {place}</span> : null}
         </p>
-        <ReraBlock rera={project.rera} projectName={project.name} variant="line" />
+        <ReraBlock rera={project.rera} projectName={project.name} variant="line" textOnly />
       </header>
 
       <dl

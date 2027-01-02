@@ -4,9 +4,7 @@
  * locked, the registering authority (UP-RERA and its portal, fixed), and the optional promoter
  * registration number.
  *
- * COMPLIANCE (AGENTS.md "Honest content", D-002): the UP-RERA number, QR code and up-rera.in
- * show on every project, property and ad view. The switch is drawn so staff can see the rule,
- * but it can't be turned off here or in the API. Changing this needs owner approval.
+ * D-068: available details are always shown. Both project fields are optional.
  */
 import Link from "next/link";
 import { Chip, Switch } from "@empire/ui";
@@ -28,12 +26,11 @@ export function ReraSection({ settings, canSave, onDirtyChange }: SectionProps) 
       <div className="flex flex-wrap items-center gap-4 rounded-card border border-gold-line-strong bg-noir-700 px-4.5 py-4">
         <div className="min-w-0 flex-[1_1_280px]">
           <p className="font-bold text-ivory">
-            Show RERA number, QR code and up-rera.in link on every project page and card
+            Show available RERA details on project pages and cards
           </p>
           <p id="rera-rule" className="mt-0.5 text-caption text-muted">
-            Always on. UP-RERA&apos;s advertising directions need them, so this can&apos;t be
-            switched off. A project can&apos;t be published until its RERA number and QR code are
-            added.
+            Always on. The registration number and QR code are optional. Only supplied details
+            appear.
           </p>
         </div>
         <Switch

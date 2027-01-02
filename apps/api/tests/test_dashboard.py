@@ -121,7 +121,7 @@ def test_consent_tasks_say_the_wording_is_still_a_draft(
     assert closed["label"] == "Enquiries are closed"
 
 
-def test_project_tasks_name_the_missing_qr_hidden_photos_and_samples(
+def test_project_tasks_skip_optional_qr_and_show_hidden_photos_and_samples(
     owner: SignedIn, db: Session
 ) -> None:
     project = create_project(owner, "Needs Work")
@@ -130,9 +130,7 @@ def test_project_tasks_name_the_missing_qr_hidden_photos_and_samples(
     db.execute(update(Project).where(Project.id == project["id"]).values(is_sample=True))
     db.commit()
     found = tasks(board(owner))
-    [qr] = found["project.rera_qr_missing"]
-    assert qr["label"] == "Publish blocked: Needs Work"
-    assert qr["link"] == f"/admin/projects/{project['id']}?tab=media"
+    assert "project.rera_qr_missing" not in found
     [photos] = found["project.photos_unlabelled"]
     assert photos["label"] == "Needs Work: 2 photos hidden until labelled"
     assert found["projects.sample_data"][0]["label"] == "1 sample project is still in the system"

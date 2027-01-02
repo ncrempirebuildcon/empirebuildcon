@@ -153,8 +153,8 @@ function Body({ block }: { block: DraftBlock }) {
           ) : null}
           <Placeholder>
             [Up to {block.data.limit} {block.type === "project_grid" ? "project" : "property"} cards
-            {block.data.featured_only ? ", featured only" : ""}. Each card shows its UP-RERA number,
-            price range with the GST and stamp duty note, and carpet area first.]
+            {block.data.featured_only ? ", featured only" : ""}. Each card shows available UP-RERA
+            details, price range with the GST and stamp duty note, and carpet area first.]
           </Placeholder>
         </div>
       );
@@ -241,8 +241,8 @@ function Body({ block }: { block: DraftBlock }) {
         <div className="flex flex-col gap-3">
           {block.data.heading ? <Heading>{block.data.heading}</Heading> : null}
           <Placeholder>
-            [Map pin from the project&apos;s Location tab, with its name, address, RERA number and a
-            Directions link]
+            [Map pin from the project&apos;s Location tab, with its name, address, optional RERA
+            number and a Directions link]
           </Placeholder>
         </div>
       );

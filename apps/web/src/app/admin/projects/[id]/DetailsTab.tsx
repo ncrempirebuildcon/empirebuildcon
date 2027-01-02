@@ -3,7 +3,7 @@
  * Details tab (board NoirCmsProject, "Details"): the basics, the RERA registration and the price.
  * Saved with the editor's one "Save draft" button.
  *
- * COMPLIANCE: the RERA number is required before publishing (D-002) and price on request hides
+ * COMPLIANCE: the RERA number is optional (D-068) and price on request hides
  * prices everywhere (ARCHITECTURE §6); the warning text below comes from the approved board.
  * Money previews use the shared helpers (formatInr), never ad-hoc maths (CODE_STYLE §1).
  */
@@ -182,7 +182,7 @@ export function DetailsTab({
       <Panel
         id="rera"
         title="RERA"
-        description="Shown on the project page with the QR code and a link to verify on up-rera.in. The designated account is under Documents."
+        description="The number and QR code are optional and shown independently. The designated account is under Documents."
       >
         <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
           <Select
@@ -199,7 +199,7 @@ export function DetailsTab({
             placeholder="[Registration number]"
             onChange={(e) => setForm({ rera_number: e.target.value })}
             error={errors.rera_number}
-            hint="Required before publishing."
+            hint="Optional. Leave blank to hide the number."
           />
           <TextField
             label="RERA page link"

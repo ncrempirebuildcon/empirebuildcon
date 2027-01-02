@@ -71,8 +71,8 @@ test("an admin creates a project and sees what blocks publishing", async ({ page
   await expect(page.getByRole("heading", { level: 1, name: projectName })).toBeVisible();
 
   const checklist = page.locator("#publish-checklist");
-  await expect(checklist.getByText("RERA registration number missing")).toBeVisible();
-  await expect(checklist.getByText("RERA QR code missing")).toBeVisible();
+  await expect(checklist.getByText("RERA registration number missing")).toHaveCount(0);
+  await expect(checklist.getByText("RERA QR code missing")).toHaveCount(0);
   await expect(checklist.getByText("Add at least one configuration")).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish" })).toHaveAttribute(
     "aria-disabled",
@@ -341,26 +341,22 @@ test("an admin uploads the RERA QR code, publishes the project and unpublishes i
 }) => {
   await page.goto(`${projectUrl}?tab=documents`);
   const checklist = page.locator("#publish-checklist");
-  await expect(checklist.getByText("RERA QR code missing")).toBeVisible();
+  await expect(checklist.getByText("RERA QR code missing")).toHaveCount(0);
   await expect(page.getByText("RERA QR code image · missing")).toBeVisible();
 
   await upload(page, page.getByRole("button", { name: "Upload QR image" }), [sampleQr()]);
   await expect(page.getByText("RERA QR code image · uploaded")).toBeVisible();
   await expect(checklist.getByText("Nothing is blocking publishing.")).toBeVisible();
 
-  // Publishing works now that the QR is there.
+  // Uploading the optional QR keeps publishing available.
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Published. The project is live." }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Published", level: 2 })).toBeVisible();
 
-  // COMPLIANCE: a live project's QR can be replaced, never removed or hidden (the API refuses
-  // both with 409; apps/api tests cover that). The panel offers only Replace.
   await expect(page.getByRole("button", { name: "Replace QR image" })).toBeVisible();
-  await expect(
-    page.getByText(/can't be removed or hidden while the project is published/),
-  ).toBeVisible();
+  await expect(page.getByText(/previous file stays in the library/)).toBeVisible();
   const projectId = projectUrl.split("/").pop();
   const live = await apiCall(page, "GET", `/api/v1/admin/projects/${projectId}`);
   const body = (await live.json()) as {
@@ -444,5 +440,5 @@ test("sample projects carry the SAMPLE badge and banner", async ({ page }) => {
   ).toBeVisible();
   // Sample rows use placeholder RERA numbers and stay drafts.
   await expect(page.getByText(/UPRERAPRJ-SAMPLE-01/).first()).toBeVisible();
-  await expect(page.locator("#publish-checklist").getByText("RERA QR code missing")).toBeVisible();
+  await expect(page.locator("#publish-checklist").getByText("RERA QR code missing")).toHaveCount(0);
 });

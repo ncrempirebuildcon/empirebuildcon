@@ -143,7 +143,7 @@ class ProjectAdmin(ProjectDetail):
     created_by: uuid.UUID | None
     updated_by: uuid.UUID | None
     publish_blockers: list[str] = Field(
-        description="Why Publish is locked, e.g. 'RERA registration number missing' (read-only)"
+        description="Why Publish is locked, e.g. 'Add at least one configuration' (read-only)"
     )
     rera_account: ReraAccount | None
     featured_order: int | None

@@ -4,12 +4,12 @@ copying no media, and owners' deletes cascading to links only."""
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from conftest import SignedIn
 from empire_api.media.models import Media, MediaLink
-from empire_api.projects.blockers import RERA_QR_MISSING
 from media_support import (
     MP4,
     attach,
@@ -40,30 +40,45 @@ def ready_without_qr(signed: SignedIn) -> dict[str, str]:
     return project
 
 
+@pytest.mark.parametrize("number", [None, "UPRERAPRJ-TEST-01"])
+@pytest.mark.parametrize("with_qr", [False, True])
+def test_optional_rera_public_projection(
+    owner: SignedIn, number: str | None, with_qr: bool
+) -> None:
+    project = create_project(owner)
+    add_configuration(owner, project["id"])
+    if number:
+        ok(patch_project(owner, project["id"], {"rera_number": number}))
+    if with_qr:
+        photo(owner, title="RERA QR", attach_to=f"project:{project['id']}", role="rera_qr")
+    live = ok(publish(owner, project["id"]))
+    page = ok(owner.client.get(f"/api/v1/public/projects/{live['slug']}"))
+    assert page["rera"]["number"] == number
+    assert bool(page["rera"]["qr"]) is with_qr
+
+
 def test_the_rera_qr_publish_flow(owner: SignedIn, db: Session) -> None:
-    """COMPLIANCE (D-002): publish needs a visible QR; a live project keeps one at all times."""
+    """A live project can add, hide, detach and replace its optional QR."""
     project = ready_without_qr(owner)
     target = f"project:{project['id']}"
-    assert get_project(owner, project["id"])["publish_blockers"] == [RERA_QR_MISSING]
-    blocked = publish(owner, project["id"])
-    assert blocked.status_code == 409
-    assert {e["field"] for e in blocked.json()["errors"]} == {"rera.qr"}
+    assert get_project(owner, project["id"])["publish_blockers"] == []
+    live = ok(publish(owner, project["id"]))
+    assert live["rera"]["qr"] is None
 
     qr = photo(owner, title="RERA QR", attach_to=target, role="rera_qr")
     view = get_project(owner, project["id"])
     assert view["publish_blockers"] == [] and view["rera"]["qr"]["id"] == qr["id"]
-    live = ok(publish(owner, project["id"]))
-    assert live["publish_state"] == "published"
+    assert view["publish_state"] == "published"
 
     link = next(
         str(row.id) for row in db.scalars(select(MediaLink).where(MediaLink.role == "rera_qr"))
     )
     hide = patch_link(owner, link, is_visible=False)
-    assert hide.status_code == 409 and "Upload the new QR first" in hide.json()["detail"]
+    assert hide.status_code == 200
     remove = detach(owner, link)
-    assert remove.status_code == 409
+    assert remove.status_code == 204
     hidden_replacement = attach(owner, photo(owner)["id"], target, "rera_qr", is_visible=False)
-    assert hidden_replacement.status_code == 409
+    assert hidden_replacement.status_code == 201
 
     new_qr = photo(owner, title="RERA QR (new)", attach_to=target, role="rera_qr")
     view = get_project(owner, project["id"])
@@ -75,7 +90,7 @@ def test_the_rera_qr_publish_flow(owner: SignedIn, db: Session) -> None:
     qr_link = db.scalar(select(MediaLink.id).where(MediaLink.role == "rera_qr"))
     assert new_link["publish_state"] == "draft"
     assert patch_link(owner, str(qr_link), is_visible=False).status_code == 200
-    assert get_project(owner, project["id"])["publish_blockers"] == [RERA_QR_MISSING]
+    assert get_project(owner, project["id"])["publish_blockers"] == []
 
 
 def test_a_hidden_qr_does_not_count(owner: SignedIn) -> None:
@@ -83,8 +98,8 @@ def test_a_hidden_qr_does_not_count(owner: SignedIn) -> None:
     qr = photo(owner)
     ok(attach(owner, qr["id"], f"project:{project['id']}", "rera_qr", is_visible=False), 201)
     view = get_project(owner, project["id"])
-    assert view["publish_blockers"] == [RERA_QR_MISSING] and view["rera"]["qr"] is None
-    assert publish(owner, project["id"]).status_code == 409
+    assert view["publish_blockers"] == [] and view["rera"]["qr"] is None
+    assert ok(publish(owner, project["id"]))["rera"]["qr"] is None
 
 
 def test_project_admin_fills_every_media_field(owner: SignedIn) -> None:
@@ -139,7 +154,7 @@ def test_duplicate_copies_no_media(owner: SignedIn, db: Session) -> None:
     )
     assert copy["gallery"] == [] and copy["cover"] is None and copy["rera"]["qr"] is None
     assert copy["seo"]["og_image_id"] is None and copy["og_image"] is None
-    assert RERA_QR_MISSING in copy["publish_blockers"]
+    assert "RERA QR code missing" not in copy["publish_blockers"]
     assert db.scalar(select(MediaLink.id).where(MediaLink.project_id == copy["id"])) is None
 
 

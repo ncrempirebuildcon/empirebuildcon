@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "Projects",
     path: "/projects",
     fallbackDescriptions: [
-      "Empire's projects in Uttar Pradesh, with prices, homes on offer, possession and the UP-RERA number.",
+      "Empire's projects in Uttar Pradesh, with prices, homes on offer, possession and registration details when available.",
     ],
   });
 }
@@ -36,7 +36,8 @@ export default async function ProjectsPage({
           Projects in Uttar Pradesh
         </h1>
         <p className="max-w-[42em] text-lede text-body">
-          Every card shows the price, the homes on offer, possession and the UP-RERA number.
+          Every card shows the price, the homes on offer, possession and registration details when
+          available.
         </p>
       </header>
       <ProjectListing path="/projects" filters={filters} />

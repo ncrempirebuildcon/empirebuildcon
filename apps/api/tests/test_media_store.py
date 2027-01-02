@@ -320,7 +320,7 @@ def test_sample_seed_adds_marked_placeholder_tiles_once(owner: SignedIn, db: Ses
     project_id = db.scalar(select(MediaLink.project_id))
     view = get_project(owner, str(project_id))
     assert len(view["gallery"]) == 3 and view["cover"]["is_sample"] is True
-    assert "RERA QR code missing" in view["publish_blockers"]
+    assert "RERA QR code missing" not in view["publish_blockers"]
 
 
 def test_sample_tile_text_only_uses_glyphs_the_font_has() -> None:

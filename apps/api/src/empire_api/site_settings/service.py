@@ -50,10 +50,7 @@ FIXED: Final = (
     "UP-RERA is the authority for every Empire project, so the state, authority and portal "
     "are fixed. Another state's authority can be added when Empire launches a project there."
 )
-RERA_ALWAYS: Final = (
-    "The RERA number, QR code and up-rera.in link show on every project page and card. UP-RERA's "
-    "advertising directions need them, so this can't be switched off."
-)
+RERA_ALWAYS: Final = "Available RERA details are shown automatically. This can't be switched off."
 RETENTION_SUPER_ADMIN: Final = (
     "Only a super-admin can change how long leads are kept (it is on the owner-approval list)."
 )

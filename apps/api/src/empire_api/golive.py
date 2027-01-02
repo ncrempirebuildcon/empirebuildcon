@@ -8,9 +8,9 @@ It judges content the way a visitor sees it: through the public API's own builde
 already hide drafts, scheduled items and (in production) sample data. So "live" here means
 exactly what the website would show.
 
-COMPLIANCE: the checks mirror the hard rules: RERA number, QR and up-rera.in on every project
-(D-002); no sample data on the live site (D-015); approved legal and consent texts (D-017,
-D-034); no "[placeholder]" text left on a live page (AGENTS.md "Honest content").
+COMPLIANCE: optional registration details (D-068), no sample data on the live site (D-015),
+approved legal and consent texts (D-017, D-034),
+no "[placeholder]" text left on a live page (AGENTS.md "Honest content").
 """
 
 from __future__ import annotations
@@ -97,8 +97,7 @@ def _live_posts(db: Session) -> list[tuple[Post, str]]:
 def check_projects(db: Session) -> list[Check]:
     live = _live_projects(db)
     if not live:
-        # WHY WARN: the site may launch with company pages only; a project goes live once it has
-        # its UP-RERA registration (D-060). A live project's RERA blockers still FAIL below.
+        # Company pages may launch before any project.
         return [
             Check(
                 "WARN",

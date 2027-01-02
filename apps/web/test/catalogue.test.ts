@@ -229,16 +229,26 @@ describe("ReraBlock (COMPLIANCE)", () => {
     expect(html).toContain("Verify on up-rera.in");
   });
 
-  it("still links the portal when the QR or number is missing", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ReraBlock, {
-        rera: { authority: "UP-RERA", number: null, url: null, qr: null },
-        projectName: "Aurum",
-      }),
-    );
-    expect(html).toContain("Verify on up-rera.in");
-    expect(html).toContain('href="https://www.up-rera.in"');
-  });
+  for (const variant of ["panel", "line"] as const) {
+    for (const number of [null, "   ", "UPRERAPRJ123"]) {
+      for (const url of [null, "  ", "/qr.png"]) {
+        it([variant, JSON.stringify(number), JSON.stringify(url)].join(" / "), () => {
+          const qr = url ? ({ ...rera.qr, url } as Rera["qr"]) : null;
+          const html = renderToStaticMarkup(
+            React.createElement(ReraBlock, {
+              rera: { ...rera, number, qr },
+              variant,
+              projectName: "Aurum",
+            }),
+          );
+          expect(html.includes("UPRERAPRJ123")).toBe(Boolean(number?.trim()));
+          expect(html.includes("QR code for Aurum")).toBe(Boolean(url?.trim()));
+          expect(html.includes("Verify on")).toBe(Boolean(number?.trim() || url?.trim()));
+          if (!number?.trim() && !url?.trim()) expect(html).toBe("");
+        });
+      }
+    }
+  }
 
   it("lists tower numbers that differ from the project's, in order", () => {
     const towers = [
@@ -271,13 +281,10 @@ describe("area labels and the RERA line", () => {
     expect(areaLabel(undefined)).toBe("Area");
   });
 
-  it("keeps the portal link on a card even without a RERA block from the API", () => {
+  it("hides the portal link on a card even without a RERA block from the API", () => {
     const html = renderToStaticMarkup(
       React.createElement(ReraBlock, { rera: UNKNOWN_RERA, projectName: "Aurum", variant: "line" }),
     );
-    expect(html).toContain("UP-RERA");
-    expect(html).toContain('href="https://www.up-rera.in"');
-    expect(html).toContain("Verify on up-rera.in");
-    expect(html).toContain("min-h-11");
+    expect(html).toBe("");
   });
 });

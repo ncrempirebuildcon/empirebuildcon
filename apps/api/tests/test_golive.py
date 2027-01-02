@@ -79,17 +79,11 @@ def test_a_ready_project_passes_and_a_placeholder_fails(
     assert "[Landmark name]" in found[0].detail
 
 
-def test_a_live_project_that_lost_its_rera_qr_fails(
-    owner: SignedIn, db: Session, qr_present: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """COMPLIANCE (D-002): publishing checks the QR once; the report checks it again."""
+def test_live_project_without_qr_passes(owner: SignedIn, db: Session) -> None:
     project = create_project(owner, name="Lost QR")
     make_ready(owner, project["id"])
     ok(publish(owner, project["id"]))
-    monkeypatch.setattr("empire_api.projects.blockers.projects_with_rera_qr", lambda db, ids: set())
-    found = by_name(golive.check_projects(db))["project lost-qr"]
-    assert found[0].status == "FAIL"
-    assert "QR" in found[0].detail
+    assert all(c.status != "FAIL" for c in golive.check_projects(db))
 
 
 # ── Pages, legal texts and consent ─────────────────────────────────────────────────────────

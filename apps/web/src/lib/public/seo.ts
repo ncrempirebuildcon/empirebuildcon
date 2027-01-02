@@ -34,7 +34,7 @@ export const SHARE_IMAGE = { width: 1200, height: 630 } as const;
  * only what the site itself shows (the projects list's heading and the RERA rule).
  */
 export const SITE_DESCRIPTION =
-  "Empire — Delivering Happiness. Projects and homes in Uttar Pradesh, each with its UP-RERA registration.";
+  "Empire — Delivering Happiness. Projects and homes in Uttar Pradesh.";
 
 /** The logo on black (public/brand/share-default.png), for pages with no image of their own. */
 const DEFAULT_SHARE_IMAGE = () => ({

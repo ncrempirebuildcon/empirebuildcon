@@ -80,7 +80,7 @@ These are the short versions. Details are in the linked pages.
    - Use environment variables. Only `.env.example` (names, no values) is committed.
    - A leaked secret is rotated at once and reported to the owner ([SECURITY.md](SECURITY.md)).
 2. **Honest content** ([D-002](DECISIONS.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)):
-   - Every project, property or ad view shows the UP-RERA number, the QR code and up-rera.in. Publishing is blocked without them.
+   - Show available registration numbers and QR codes. Neither is a CMS publish blocker (D-068). Confirm project-specific publication requirements before release.
    - Carpet area comes first, in sq ft and sq m.
    - Prices are shown with the note "excludes GST, stamp duty and registration".
    - No countdowns, "only N left" messages or pop-ups.

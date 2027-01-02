@@ -1232,3 +1232,7 @@ Building part 1 against the design contract (D-020) needed some choices the cont
   - **The mockup's extra home sections** ("How we work", "Official channels only", the project band). They are content, and content lives in the CMS. Blocks the owner adds to the home page get the motion by themselves.
 - **Cost:** the curtain adds about 1.4 s before the home page is seen when a visitor arrives on it. The content is painted under it from the first frame, so Largest Contentful Paint doesn't move; Speed Index does. Measured with mobile Lighthouse on the live home page's three blocks (31 Dec 2026, three runs each): with the curtain, performance 98–100, LCP 0.9 s, Speed Index 2.4 s; the same blocks on a page without it, performance 97–99, LCP 0.9 s, Speed Index 0.9 s. Layout shift 0 and accessibility 100 on both.
 - **To change or add motion:** follow DESIGN_SYSTEM §10 and add a case to `qa/specs/pages-home.serial.spec.ts`, which proves the three states (motion, reduced motion, no JavaScript).
+
+## D-068 · Optional project registration details (Proposed)
+
+The owner requested independent optional fields for the registration number and QR. This revises D-002 and D-060 for CMS validation and public rendering. Empty fields do not prevent publishing or live edits. The public site omits missing values and empty badges. Configuration, sample, authority, media permissions and other publication rules stay in force. Staff must check each project's eligibility before publishing because the CMS no longer enforces completeness of these disclosures.
